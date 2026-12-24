@@ -1,8 +1,8 @@
-Current installer and app builds are under dist/0.6.4. See INSTALL.md.
-For Windows open PeopleCounter-0.6.4-win-x64.exe and start People Counter
-0.6.4. Quit the older dashboard before opening the new app. The top bar
-should read 0.6.4 and Windows. Use the Connected cameras checkboxes.
-For automatic private GitHub updates, see GITHUB-UPDATES.md. Checks start off.
+Current installer and app builds are under dist/0.6.5. See INSTALL.md.
+For Windows open PeopleCounter-0.6.5-win-x64.exe and start People Counter
+0.6.5. Quit the older dashboard before opening the new app. The top bar
+should read 0.6.5 and Windows. Use the Connected cameras checkboxes.
+Windows and Mac check GitHub automatically. See GITHUB-UPDATES.md.
 The earlier standalone development workflow below uses separate windows.
 
 People Counter | Local test build

@@ -1,4 +1,4 @@
-"""Private release transport tests. All HTTP responses and credentials are fixtures."""
+"""Release transport tests. All HTTP responses and credentials are fixtures."""
 from contextlib import contextmanager
 from hashlib import sha256
 from io import BytesIO
@@ -48,14 +48,19 @@ class Releases(unittest.TestCase):
     def transport(self,host,route,headers):
         self.calls.append((host,route,headers))
         if host==up.API:
-            self.assertEqual(headers['Authorization'],'Bearer fixture-only')
-            if route=='/repos/test/counter':
+            if route.startswith('/repos/'+up.PUBLIC_REPO):
+                prefix='/repos/'+up.PUBLIC_REPO
+                self.assertNotIn('Authorization',headers)
+            else:
+                prefix='/repos/test/counter'
+                self.assertEqual(headers['Authorization'],'Bearer fixture-only')
+            if route==prefix:
                 yield Response(self.repo)
                 return
-            if route=='/repos/test/counter/releases/latest':
+            if route==prefix+'/releases/latest':
                 yield Response(self.release,404 if self.release is None else 200)
                 return
-            self.assertEqual(route,'/repos/test/counter/releases/assets/1')
+            self.assertEqual(route,prefix+'/releases/assets/1')
             self.assertEqual(headers['Accept'],'application/octet-stream')
             if self.redirect:
                 yield Response({},302,self.redirect)
@@ -68,11 +73,42 @@ class Releases(unittest.TestCase):
         return self.update.run('connect','Test/Counter')
 
     def test_disabled_is_silent(self):
+        self.update.run('disconnect')
         with patch.object(up,'read_token',side_effect=AssertionError('No credential access')):
             offline=up.Updates(self.home,'1.0.0','win32')
             self.assertEqual(offline.run('status'),{'repo':''})
             with self.assertRaises(up.UpdateError):offline.run('check')
-        self.assertFalse(self.home.exists())
+        self.assertEqual(json.loads(offline.config.read_text()),{'disabled':True})
+
+    def test_default_public_feed_stages_without_credentials(self):
+        self.repo=dict(id=1509421883,private=False,full_name='kkidfall/PeopleCounter')
+        self.redirect='https://release-assets.githubusercontent.com/test'
+        with patch.object(up,'read_token',side_effect=AssertionError('No credential access')):
+            self.update.client=lambda repo:up.GitHub(repo,transport=self.transport)
+            self.assertEqual(self.update.run('status')['repo'],'kkidfall/peoplecounter')
+            self.assertFalse(self.calls)
+            self.assertEqual(self.update.run('check')['version'],'0.10.0')
+            self.assertEqual(self.update.dest.read_bytes(),self.files)
+            self.assertEqual(len(self.calls),4)
+            self.update.run('check')
+            self.assertEqual(len(self.calls),6)
+            self.update.run('disconnect')
+            self.assertFalse(self.update.dest.exists())
+            self.assertEqual(self.update.run('connect','kkidfall/PeopleCounter')['version'],'0.10.0')
+        self.assertTrue(all('Authorization' not in headers for _,_,headers in self.calls))
+
+    def test_public_identity_checked_before_first_download_and_after_migration(self):
+        self.repo=dict(id=7,private=False,full_name='kkidfall/PeopleCounter')
+        with self.assertRaises(up.UpdateError):self.update.run('check')
+        self.repo.update(id=up.PUBLIC_ID,private=True)
+        with self.assertRaises(up.UpdateError):self.update.run('check')
+        self.repo['private']=False
+        self.update.save(dict(repo=up.PUBLIC_REPO,id=7))
+        with self.assertRaises(up.UpdateError):self.update.run('check')
+        self.assertEqual(len(self.calls),2)
+        self.update.save(dict(repo=up.PUBLIC_REPO,id=up.PUBLIC_ID))
+        self.assertEqual(self.update.run('check')['version'],'0.10.0')
+        self.assertTrue(all('Authorization' not in headers for _,_,headers in self.calls))
 
     def test_repo_handling(self):
         for name in ('../wrong','bad/..','user/name?token=xyz','url/dir/path','https://github.com/o/r','u/a.git','a/_#x','a/b\n'):
@@ -99,7 +135,7 @@ class Releases(unittest.TestCase):
         self.update.run('check')
         self.assertEqual(len(self.calls),8)
         self.update.run('disconnect')
-        self.assertEqual(list(self.home.iterdir()),[])
+        self.assertEqual(list(self.home.iterdir()),[self.update.config])
 
     def test_old_or_missing_release(self):
         self.release['tag_name']='v0.9.8'

@@ -1,4 +1,4 @@
-"""Private GitHub Releases client. Invoked only by the two desktop shells."""
+"""Public People Counter releases and optional private GitHub channels."""
 import ctypes
 import hashlib
 import http.client
@@ -17,6 +17,8 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 API = 'api.github.com'
+PUBLIC_REPO = 'kkidfall/peoplecounter'
+PUBLIC_ID = 1509421883
 CDN = {'release-assets.githubusercontent.com', 'objects.githubusercontent.com',
        'github-releases.githubusercontent.com'}
 MAX_BYTES = 512 * 1024 * 1024
@@ -48,7 +50,9 @@ def version(text):
 
 def read_token(repo):
     """Read only the explicit, repository-specific generic credential."""
-    target='PeopleCounter:GitHub:'+repository(repo)
+    repo=repository(repo)
+    require(repo!=PUBLIC_REPO,'The official release feed never needs a token.')
+    target='PeopleCounter:GitHub:'+repo
     problem='No matching fine-grained GitHub token. Check the credential name and read permissions.'
     if sys.platform=='win32':
         import ctypes.wintypes as w
@@ -98,11 +102,13 @@ def check_response(response):
 
 
 class GitHub:
-    def __init__(self,repo,token,transport=get):
-        self.prefix='/repos/'+repository(repo)
+    def __init__(self,repo,token=None,transport=get):
+        repo=repository(repo)
+        self.prefix='/repos/'+repo
         self.transport=transport
-        self.headers={'User-Agent':'PeopleCounter-Updates','Authorization':'Bearer '+token,
-                      'X-GitHub-Api-Version':'2026-03-10'}
+        self.headers={'User-Agent':'PeopleCounter-Updates','X-GitHub-Api-Version':'2026-03-10'}
+        if repo!=PUBLIC_REPO:
+            self.headers['Authorization']='Bearer '+(token or read_token(repo))
 
     def metadata(self,suffix):
         headers={**self.headers,'Accept':'application/vnd.github+json'}
@@ -110,7 +116,7 @@ class GitHub:
             if response.status==404:
                 if suffix=='/releases/latest':
                     return None
-                raise UpdateError('Private repository unavailable. Check the name and GitHub read permissions.')
+                raise UpdateError('Repository unavailable. Check the name and GitHub access.')
             check_response(response)
             body=response.read(MAX_JSON+1)
             require(len(body)<=MAX_JSON)
@@ -209,7 +215,7 @@ class Updates:
         self.current,self.platform=current,platform
         self.config=home/'source.json'
         self.dest=home/('setup.exe' if platform=='win32' else 'update.zip')
-        self.client=client or (lambda repo:GitHub(repo,read_token(repo)))
+        self.client=client or GitHub
         self.progress=progress
 
     def save(self,state):
@@ -221,18 +227,27 @@ class Updates:
     def run(self,action,source=''):
         require(action in ('status','disconnect','connect','check','prepare'))
         if action=='disconnect':
-            self.config.unlink(missing_ok=True)
+            # An explicit opt-out must survive app restarts and upgrades.
+            self.save({'disabled':True})
             self.dest.unlink(missing_ok=True)
             self.dest.with_suffix('.part').unlink(missing_ok=True)
             return {'repo':''}
-        state=json.loads(self.config.read_text()) if self.config.is_file() else {}
+        state={}
+        if self.config.is_file():
+            state=json.loads(self.config.read_text())
+            if state.get('disabled') is True:
+                state={}
+        elif action in ('status','check'):
+            state={'repo':PUBLIC_REPO,'id':PUBLIC_ID}
         if action=='connect':
             require(not state,'Disconnect the previous repository before switching.')
             state={'repo':repository(source)}
         if not state:
-            require(action=='status','Connect a private GitHub repository first.')
+            require(action=='status','Enable GitHub updates first.')
             return {'repo':''}
         repo=repository(state['repo'])
+        if repo==PUBLIC_REPO and action!='connect':
+            require(state.get('id')==PUBLIC_ID,'Repository identity changed. Update blocked.')
         ready=state.get('ready')
         if ready and version(ready['version'])<=version(self.current):
             state.pop('ready')
@@ -247,8 +262,13 @@ class Updates:
             return dict(repo=repo,version=ready['version'],sha256=ready['sha256'],file=str(self.dest))
         client=self.client(repo)
         meta=client.metadata('')
-        require(meta.get('private') is True and repository(meta.get('full_name'))==repo
-                and type(meta.get('id')) is int and meta['id']>0,'Use a private repository with its original name.')
+        require(repository(meta.get('full_name'))==repo and type(meta.get('id')) is int and meta['id']>0,
+                'Unexpected repository name or ID. Update blocked.')
+        if repo==PUBLIC_REPO:
+            require(meta['id']==PUBLIC_ID and meta.get('private') is False,
+                    'The official release repository could not be verified.')
+        else:
+            require(meta.get('private') is True,'Custom update repositories must be private.')
         require('id' not in state or state['id']==meta['id'],'Repository identity changed. Update blocked.')
         state['id']=meta['id']
         self.config.parent.mkdir(parents=True,exist_ok=True,mode=0o700)

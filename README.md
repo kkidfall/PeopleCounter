@@ -1,8 +1,10 @@
 # People Counter
 
-[Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.4/PeopleCounter-0.6.4-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.4) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
+[Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.5/PeopleCounter-0.6.5-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.5) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
 
-**0.6.4** adds **Set main area** and **Add spot** below the previews. Start the cameras you want to use, then choose **Align cameras**. The picker lists only the running views ready for alignment, with the device model, index and saved profile. [See the alignment example](docs/alignment-demo.png).
+**0.6.5** checks GitHub automatically on Windows and Apple Silicon Mac. Install it once to get future downloads without a GitHub account or setup. These are test builds without production publisher signatures. Read the [Mac signature warning](INSTALL.md) before using the Mac package.
+
+Use **Set main area** and **Add spot** below the previews. Start the cameras you want to use, then choose **Align cameras**. The picker lists only the running views ready for alignment, with the device model, index and saved profile. [See the alignment example](docs/alignment-demo.png).
 
 ![Two simulated cameras with independent monitoring controls](docs/live-areas-demo.png)
 
@@ -24,9 +26,9 @@ For distinct entrances use **Opening line**. Click the two ends, then a point in
 
 ## Desktop test packages
 
-Start with the [installation guide](INSTALL.md) and [private 0.6.4 packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.4). Windows 11 x64 and Apple Silicon Mac open the camera picker in a dedicated window. Check the devices you want under **Connected cameras**, then **Start selected**. Windows reads its own packaged UI and communicates with its engine over private pipes. See the [three-camera simulation](docs/three-camera-demo.png) and [Windows setup](INSTALL.md#windows-quick-check). The Windows build shows device metadata and diagnostics beneath the live previews. Each preview has its own profile, count labels and **Expand** control. Use **Rename camera** while stopped. Under **Monitoring spots**, choose **Add spot**, click corners and **Save spot**. Each of up to eight booth profiles supports a primary area and eleven extra areas. The [Mac project launcher](Open%20People%20Counter.command) reuses project-local settings. The Ubuntu 22.04 amd64 package retains browser controls and separate OpenCV video windows.
+Start with the [installation guide](INSTALL.md) and [0.6.5 packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.5). Windows 11 x64 and Apple Silicon Mac open the camera picker in a dedicated window. Check the devices you want under **Connected cameras**, then **Start selected**. Windows reads its own packaged UI and communicates with its engine over private pipes. See the [three-camera simulation](docs/three-camera-demo.png) and [Windows setup](INSTALL.md#windows-quick-check). The Windows build shows device metadata and diagnostics beneath the live previews. Each preview has its own profile, count labels and **Expand** control. Use **Rename camera** while stopped. Under **Monitoring spots**, choose **Add spot**, click corners and **Save spot**. Each of up to eight booth profiles supports a primary area and eleven extra areas. The [Mac project launcher](Open%20People%20Counter.command) reuses project-local settings. The Ubuntu 22.04 amd64 package retains browser controls and separate OpenCV video windows.
 
-Windows and Mac support [automatic downloads from a private GitHub repository](GITHUB-UPDATES.md) and [local updates](INSTALL.md#offline-updates). GitHub access starts off. The project Mac launcher blocks external IP. Use the installed Mac app for optional online checks. Windows and Linux still require native validation. See [release checks](RELEASE.md).
+Windows and Mac check for [new releases](GITHUB-UPDATES.md) on startup and every six hours while open. Choose **Updates** to check now, disable automatic downloads or [install from a file](INSTALL.md#offline-updates). The project Mac launcher blocks external IP. Open the installed Mac app for online checks. Linux uses manual DEB updates. Windows and Linux still require native validation. See [release checks](RELEASE.md).
 
 ## Trade show booths
 
@@ -84,7 +86,7 @@ python -m pip install --only-binary=:all: -r requirements.txt
 
 Run `python app.py --demo` to see two synthetic boxes. With the default rectangle, expect two entries and two exits after about six seconds, then four of each at twelve seconds. The demo loops. It bypasses capture and detection.
 
-The private repository and packages include the two verified Intel Open Model Zoo 2023.0 FP16 files and the [model license](models/LICENSE.txt). For recovery, use the original filenames below. The [model manifest](https://github.com/openvinotoolkit/open_model_zoo/blob/master/models/intel/person-detection-retail-0013/model.yml) lists their origins, license and SHA-384 digests.
+The repository and packages include the two verified Intel Open Model Zoo 2023.0 FP16 files and the [model license](models/LICENSE.txt). For recovery, use the original filenames below. The [model manifest](https://github.com/openvinotoolkit/open_model_zoo/blob/master/models/intel/person-detection-retail-0013/model.yml) lists their origins, license and SHA-384 digests.
 
 - [person-detection-retail-0013.xml](https://storage.openvinotoolkit.org/repositories/open_model_zoo/2023.0/models_bin/1/person-detection-retail-0013/FP16/person-detection-retail-0013.xml)
 - [person-detection-retail-0013.bin](https://storage.openvinotoolkit.org/repositories/open_model_zoo/2023.0/models_bin/1/person-detection-retail-0013/FP16/person-detection-retail-0013.bin)

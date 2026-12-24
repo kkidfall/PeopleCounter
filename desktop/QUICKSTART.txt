@@ -1,8 +1,8 @@
-People Counter 0.6.4   |   Private test build
+People Counter 0.6.5   |   Test build
 
 On Windows stop any active feeds, choose Quit app in the old dashboard,
-then close the old windows and run the full 0.6.4 installer. Open People
-Counter 0.6.4 from the desktop or Start menu. Look for 0.6.4 and Windows
+then close the old windows and run the full 0.6.5 installer. Open People
+Counter 0.6.5 from the desktop or Start menu. Look for 0.6.5 and Windows
 inside the app and the Connected cameras picker. Windows now reads its
 own dashboard files and uses a private pipe for commands and previews.
 If the history is in use, quit the older counter before choosing Retry.
@@ -36,16 +36,15 @@ Windows and Mac open on the picker with in-app previews. On Linux choose
 Booth cameras to see the device picker. Linux opens http://127.0.0.1:8766/
 in a browser and uses separate local previews. No feed starts on launch.
 
-Windows and Mac can check private GitHub Releases. This starts off.
-In Updates, confirm kkidfall/PeopleCounter and open How to authorize
-GitHub. Use an existing fine-grained token with read-only Contents access
-for just that repository. The app reads only the named generic credential
-from Windows Credential Manager or Mac Keychain when you connect. Never
-send tokens in chat. Use Connect and check to turn on checks at launch and
-every six hours. Only GitHub release metadata and files use the network.
-Install and restart requires confirmation with all feeds and schedules
-stopped. Disconnect turns off checks and removes the cached installer.
-See GITHUB-UPDATES.md for the exact release and setup requirements.
+Windows and Mac automatically check kkidfall/PeopleCounter on GitHub
+at startup and every six hours while open. No sign-in or setup is needed.
+A newer stable release downloads in the background. When Update ready
+appears, stop all feeds, disable schedules and choose Install and restart.
+You will be asked to confirm. Back up your history before upgrading.
+Updates also lets you check now or turn off automatic updates. Turning
+them off removes the cached installer and stops future checks. Camera
+video and counts stay local. See GITHUB-UPDATES.md for details.
+Linux uses manual DEB upgrades.
 
 To install updates from disk, choose Install from a local file in Updates.
 For a later build, stop all sessions and disable schedules. Select Updates,
@@ -126,7 +125,7 @@ The ready-made booth slots use independent full-frame feeds. Advanced crops,
 file-defined pairs and files are documented in TRACKING.md and MULTI.md.
 Stop and restart after setup if you want a session without setup counts.
 
-These are private test builds. Camera drivers, permissions and codec support
+These are test builds. Camera drivers, permissions and codec support
 vary. History survives removal and lives in PeopleCounter under LOCALAPPDATA
 on Windows, Library/Application Support on macOS, or XDG_STATE_HOME on Linux
 (default ~/.local/state). Keep the installation together. Do not distribute.

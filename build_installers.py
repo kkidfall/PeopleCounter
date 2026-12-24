@@ -22,7 +22,7 @@ from desktop.fetch import DOWNLOADS, LOCK, verify
 from desktop.icon import icon
 
 HERE = ROOT/'desktop'
-VERSION = '0.6.4'
+VERSION = '0.6.5'
 WIN_SETUP = f'PeopleCounter-{VERSION}-win-x64.exe'
 ELECTRON = 'electron-v45.8.2-win32-x64.zip'
 ELECTRON_SHA = '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3'
@@ -263,7 +263,7 @@ Priority: optional
 Maintainer: Local Test Build <local@localhost.invalid>
 Installed-Size: {size}
 Depends: libc6 (>= 2.35), libcrypt1, libgcc-s1, libstdc++6, libgl1, libglib2.0-0, libx11-6, libxext6, libxrender1, libxcb1, libsm6, libice6, libxkbcommon0, libfontconfig1, libdbus-1-3, libzstd1, zlib1g, xdg-utils
-Description: Local webcam and booth counter (private test)
+Description: Local webcam and booth counter (test build)
  Desktop dashboard for anonymous entries and exits on this computer.
 """)
     tar_gz(control,work/'control.tar.gz')
@@ -286,7 +286,7 @@ def mac(work):
                     '-o',str(contents/'MacOS/PeopleCounter')],check=True)
     info = dict(CFBundleDisplayName='People Counter',CFBundleName='People Counter',
                 CFBundleExecutable='PeopleCounter',CFBundleIdentifier='local.peoplecounter.desktop',
-                CFBundleVersion='10',CFBundleShortVersionString=VERSION,CFBundlePackageType='APPL',
+                CFBundleVersion='11',CFBundleShortVersionString=VERSION,CFBundlePackageType='APPL',
                 CFBundleIconFile='counter.icns',LSMinimumSystemVersion='14.0',
                 NSHighResolutionCapable=True,
                 NSAppTransportSecurity={'NSExceptionDomains': {

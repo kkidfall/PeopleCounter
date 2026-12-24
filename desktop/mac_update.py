@@ -1,4 +1,4 @@
-"""Offline updater for the private Apple Silicon ZIP. No self-download or shell."""
+"""Offline updater for the Apple Silicon ZIP. No self-download or shell."""
 import ctypes
 import hashlib
 import http.client

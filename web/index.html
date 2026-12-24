@@ -21,29 +21,24 @@
 <p id="currentVersion"></p>
 <section id="releasePanel" hidden>
 <div id="releaseCard" role="status" aria-live="polite">
-  <strong id="releaseHeading">Automatic updates are off</strong>
+  <strong id="releaseHeading">Checking update settings…</strong>
   <span id="releaseDetail"></span>
   <progress id="releaseProgress" hidden max="100"></progress>
   <button id="installRelease" hidden class="action">Install and restart</button>
 </div>
-<div id="sourceForm">
-  <label>Private GitHub repository<input type="text" id="releaseRepo" value="kkidfall/PeopleCounter" maxlength="140" autocomplete="off" spellcheck="false" placeholder="owner/repository"></label>
-  <details id="releaseHelp"><summary>How to authorize GitHub</summary>
-  <p class="note">Use a fine-grained GitHub token limited to this private repository, with read-only Contents access. Keep it in <span id="credentialStore"></span>. Use the account name <strong>GitHub</strong> and this exact credential name.</p>
-  <code id="credentialName"></code>
-  <p class="note">Keep tokens out of this form and chat. The repository must publish locked, stable releases with an installer for this computer.</p></details>
-  <button class="action" id="connectRelease">Connect and check</button>
+<div id="sourceForm" hidden>
+  <button class="action" id="connectRelease">Enable automatic updates</button>
 </div>
 <div id="sourceInfo" hidden>
   <strong id="sourceName"></strong><span id="lastChecked" class="note"></span>
-  <div class="controls"><button id="checkRelease"><svg><use href="#sync"/></svg>Check now</button><button id="disconnectRelease">Disconnect</button></div>
+  <div class="controls"><button id="checkRelease"><svg><use href="#sync"/></svg>Check now</button><button id="disconnectRelease">Turn off automatic updates</button></div>
 </div>
-<p class="note">Once connected, the app checks GitHub on launch and every six hours. New releases download automatically. You choose when to restart. Video and counts stay on this computer.</p>
+<p class="note">When enabled, People Counter checks GitHub on launch and every six hours while open. New versions download automatically. You choose when to restart. Video and counts stay on this computer.</p>
 </section>
 <details id="manualRelease"><summary>Install from a local file</summary>
 <p>Choose a newer <span id="updateType">Windows installer</span>. Stop all feeds and disable schedules before installing.</p>
 <label>Trusted SHA-256 checksum<input id="hash" placeholder="Paste 64 characters from a trusted source" maxlength="64" spellcheck="false" autocomplete="off"></label>
-<p class="note">These private builds are unsigned. Verify the checksum independently before installing.</p>
+<p class="note">These test builds lack a publisher signature. Verify the checksum independently before installing.</p>
 <button id="chooseUpdate" class="action">Choose update file</button></details>
 <p role="status" id="updateStatus"></p></dialog>
 <section class="pageTitle"><div><h1 id="heading">Monitor</h1><p id="boothHelp" hidden>Select one or more connected cameras to monitor together.</p></div>

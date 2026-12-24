@@ -9,7 +9,7 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "People Counter"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "People Counter offline setup"
-VIAddVersionKey "LegalCopyright" "Private test build"
+VIAddVersionKey "LegalCopyright" "Test build"
 SetCompressor zlib
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\LocalPeopleCounter-${VERSION}"
 !define MUI_ABORTWARNING

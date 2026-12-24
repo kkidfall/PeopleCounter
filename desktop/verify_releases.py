@@ -22,7 +22,7 @@ def check(platform, file):
         calls=0
         def metadata(self,path):
             if path=='':
-                return dict(private=True,full_name='example/counter',id=7)
+                return dict(private=False,full_name=updates.PUBLIC_REPO,id=updates.PUBLIC_ID)
             assert path=='/releases/latest'
             return dict(draft=False,prerelease=False,immutable=True,tag_name='v'+VERSION,
                 assets=[dict(name=file.name,id=11,state='uploaded',size=size,digest='sha256:'+digest)])
@@ -36,7 +36,8 @@ def check(platform, file):
     progress=[]
     with tempfile.TemporaryDirectory(dir=ROOT/'build') as temp:
         update=updates.Updates(Path(temp),'.'.join(last),platform,lambda repo:client,progress.append)
-        result=update.run('connect','example/counter')
+        assert update.run('status')['repo']==updates.PUBLIC_REPO
+        result=update.run('check')
         assert result['version']==VERSION and result['size']==size and progress[-1]==100
         assert update.run('check')==dict(result,checked=json.loads(update.config.read_text())['checked'])
         assert client.calls==1
@@ -45,7 +46,8 @@ def check(platform, file):
         with Path(item['file']).open('rb') as staged:
             assert hashlib.file_digest(staged,'sha256').hexdigest()==digest
         update.run('disconnect')
-        assert not list(Path(temp).iterdir())
+        assert list(Path(temp).iterdir())==[update.config]
+        assert update.run('status')=={'repo':''}
         print(file.name,size,'bytes verified, staged, reused and removed. No installer run.')
 
 

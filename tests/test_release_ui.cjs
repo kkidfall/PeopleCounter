@@ -35,12 +35,12 @@ async function boot(repo){
   return runner;
 }
 
-test('no GitHub check without opt-in, and disconnect stops future checks',async()=>{
+test('disabled app stays offline, one click restores the official feed, turning off stops checks',async()=>{
   const {calls,el,timer}=await boot('');
   timer();
   assert.deepEqual(calls,[['status','']]);
-  el('releaseRepo').value='example/counter';
   await el('connectRelease').onclick();
+  assert.deepEqual(calls.at(-1),['connect','kkidfall/PeopleCounter']);
   assert.equal(el('updateCaption').textContent,'Update ready');
   assert.ok(el('releaseHeading').textContent.includes('0.7.0'));
   assert.equal(calls.length,2);
@@ -51,8 +51,10 @@ test('no GitHub check without opt-in, and disconnect stops future checks',async(
 });
 
 test('startup and six-hour timer check and stage without starting setup',async()=>{
-  const {calls,el,timer,period}=await boot('example/counter');
+  const {calls,el,timer,period}=await boot('kkidfall/peoplecounter');
   assert.equal(period,21600000);
+  assert.equal(el('sourceName').textContent,'kkidfall/PeopleCounter');
+  assert.ok(el('sourceForm').hidden);
   assert.deepEqual(calls,[['status',''],['check','']]);
   timer();
   await flushed();

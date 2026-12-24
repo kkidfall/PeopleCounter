@@ -1347,14 +1347,14 @@ if(bridge)bridge.onPreview(receiveFrame);
 // Update traffic lives in a separate native helper. The dashboard receives
 // only status, progress and version data. Never ask for a token in the page.
 let releaseBusy=false,releaseRepo='',downloaded='',bootRetry;
+const officialRelease='kkidfall/PeopleCounter';
 function releaseButtons(){
   for(const id of ['connectRelease','disconnectRelease','checkRelease','installRelease','chooseUpdate']){
     el(id).disabled=releaseBusy;
   }
-  el('releaseRepo').disabled=releaseBusy;
   el('sourceForm').hidden=!!releaseRepo;
   el('sourceInfo').hidden=!releaseRepo;
-  el('sourceName').textContent=releaseRepo;
+  el('sourceName').textContent=releaseRepo===officialRelease.toLowerCase()?officialRelease:releaseRepo;
   el('installRelease').hidden=!downloaded;
   el('updates').classList.toggle('ready',!!downloaded);
   el('updateCaption').textContent=downloaded?'Update ready':'Updates';
@@ -1362,10 +1362,6 @@ function releaseButtons(){
 function releaseText(title,detail){
   el('releaseHeading').textContent=title;
   el('releaseDetail').textContent=detail;
-}
-function releaseCredential(){
-  const input=el('releaseRepo').value.trim().toLowerCase();
-  el('credentialName').textContent='PeopleCounter:GitHub:'+(/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(input)?input:'owner/repository');
 }
 async function releaseAction(action,value=''){
   if(releaseBusy||!updater?.github)return;
@@ -1386,7 +1382,7 @@ async function releaseAction(action,value=''){
     downloaded=result.version||'';
     el('lastChecked').textContent=result.checked?'Last checked '+stamp(result.checked):'';
     if(!releaseRepo){
-      releaseText('Automatic updates are off','Connect a private release repository to turn them on.');
+      releaseText('Automatic updates are off','Enable updates from '+officialRelease+' on GitHub. No sign-in required.');
     }else if(downloaded){
       releaseText('Version '+downloaded+' is ready','Downloaded and verified · '+Math.ceil(result.size/1048576)+' MB. Stop all feeds and disable schedules before installing.');
     }else if(action==='status'){
@@ -1403,7 +1399,6 @@ async function releaseAction(action,value=''){
       downloaded='';
       releaseText('Check unavailable',reason);
       if(action==='status')bootRetry=setTimeout(()=>releaseAction('status'),30000);
-      if(action==='connect')el('releaseHelp').open=true;
     }
   }finally{
     releaseBusy=false;el('releaseProgress').hidden=true;
@@ -1411,15 +1406,12 @@ async function releaseAction(action,value=''){
   }
   if(start)await releaseAction('check');
 }
-el('releaseRepo').oninput=releaseCredential;
-el('connectRelease').onclick=()=>releaseAction('connect',el('releaseRepo').value.trim());
+el('connectRelease').onclick=()=>releaseAction('connect',officialRelease);
 el('disconnectRelease').onclick=()=>releaseAction('disconnect');
 el('checkRelease').onclick=()=>releaseAction('check');
 el('installRelease').onclick=()=>releaseAction('install',downloaded);
 if(updater?.github){
   el('releasePanel').hidden=false;
-  el('credentialStore').textContent=bridge?'Windows Credential Manager under Generic Credentials':'Keychain Access as a generic password';
-  releaseCredential();
   updater.onUpdateProgress?.(percent=>{
     if(!releaseBusy)return;
     el('releaseProgress').hidden=false;el('releaseProgress').value=percent;

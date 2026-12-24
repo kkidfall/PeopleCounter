@@ -180,7 +180,7 @@ ipcMain.handle('github',async(event,action,value='')=>{
     return install(event,null,value);
   }
   if(!['status','check','connect','disconnect'].includes(action)||
-     (action==='connect'?!/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(value):value!==''))return {error:'Use owner/name for the private repository.'};
+     (action==='connect'?!/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(value):value!==''))return {error:'Use owner/name for the repository.'};
   try{return await releases(action,value);}
   catch{return {error:'GitHub check unavailable. Try again.'};}
 });
@@ -196,7 +196,7 @@ async function install(event,expected,available){
       const result=await releases('prepare',available);
       if(result.error)return result;
       source=result.file;expected=result.sha256;
-      origin='Private GitHub release from '+result.repo;
+      origin='GitHub release from '+result.repo;
       name='PeopleCounter-'+result.version+'-win-x64.exe';
     }else{
       if(typeof expected!=='string'||!/^[0-9a-f]{64}$/i.test(expected))throw Error('Enter the trusted SHA-256 first.');
@@ -213,7 +213,7 @@ async function install(event,expected,available){
     await verify(staged,expected);
     const confirm=await dialog.showMessageBox(win,{type:'warning',title:'Install local update',
       message:'Install People Counter '+version+' and restart?',
-      detail:origin+'\nUnsigned private build. Only install from a trusted publisher. SHA-256\n\n'+expected+
+      detail:origin+'\nUnsigned test build. Only install from a trusted publisher. SHA-256\n\n'+expected+
         '\n\nThe current window will close. History stays on this computer.',
       buttons:['Cancel','Install and restart'],defaultId:0,cancelId:0});
     if(confirm.response!==1)return {message:'Update cancelled.'};

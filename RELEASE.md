@@ -1,8 +1,17 @@
-# Private desktop builds 0.6.4
+# Desktop test builds 0.6.5
 
 [Install and use](INSTALL.md) · [Runtime sources and hashes](desktop/runtimes.json) · [Original license review](SOURCES.md)
 
-The three test packages were assembled locally on macOS. The current release is for the private repository only. No public deployment or distribution signing is configured. No credentials were created. The earlier PyInstaller script remains an alternate native one-folder experiment. All builds embed Python and OpenCV. The Mac launcher uses AppKit and a nonpersistent WebKit dashboard. Windows uses a sandboxed Electron renderer. Linux uses the system browser and local OpenCV windows. The managed Python environment is unchanged.
+The three test packages were assembled locally on macOS. Downloads are public. The counter runs locally. Production signing and notarization are outstanding. No credentials were created. The earlier PyInstaller script remains an alternate native one-folder experiment. All builds embed Python and OpenCV. The Mac launcher uses AppKit and a nonpersistent WebKit dashboard. Windows uses a sandboxed Electron renderer. Linux uses the system browser and local OpenCV windows. The managed Python environment is unchanged.
+
+## Automatic public updates in 0.6.5
+
+[Release downloads](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.5) · [Checksums](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.5/SHA256SUMS) · [Update behavior](GITHUB-UPDATES.md)
+
+- Windows and Apple Silicon Mac default to the public PeopleCounter release feed. The helper checks the name, numeric repository ID and public visibility. Older versions need a one-time manual upgrade. The Linux package still uses manual installation.
+- 194 Python tests and 32 JavaScript tests passed. The packaged Mac helper fetched public metadata without credentials or an installer download. A WebKit harness ran the Windows dashboard with a simulated desktop bridge and two simulated cameras. It checked the launch sequence, [update notice](docs/update-ready-demo.png), camera controls and alignment. The 0.6.6 notice is a fixture.
+- Offline tests used the actual Windows EXE (264,071,529 bytes) and Mac ZIP (98,656,510 bytes) with simulated release metadata. Both were verified, staged, reused and removed. Package inspection covered the NSIS header, 2,079 Windows staging files, the Debian archive and 2,601 Mac files. On a disposable Mac copy, a busy callback blocked replacement. The idle update from 0.6.4 preserved the old app and passed the new app’s CPU self-test with telemetry declined.
+- Windows and Ubuntu native installation, live end-to-end download and restart, real cameras and production signing remain unverified. Apple’s signature check passes on the outer ad hoc Mac app and fails on the individual OpenVINO core library. Its bytes match both the installed package and its RECORD hash. Keep OS protections enabled and resolve vendor signature verification before production use.
 
 ## Live camera controls in 0.6.4
 
@@ -71,7 +80,7 @@ Use the approved local Python and Node runtimes from the project root. Use a tem
 node --test tests/*.cjs
 node desktop/verify_pipe.cjs .venv-mac-retry/bin/python
 .venv-mac-retry/bin/python -B desktop/verify_releases.py
-bundle="dist/0.6.4/People Counter.app/Contents"
+bundle="dist/0.6.5/People Counter.app/Contents"
 .venv-mac-retry/bin/python -B desktop/verify_launch.py "$bundle/MacOS/PeopleCounter"
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_mac_update.py
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_update_stop.py
