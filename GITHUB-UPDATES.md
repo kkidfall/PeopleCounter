@@ -1,6 +1,6 @@
 # Automatic updates from GitHub
 
-Install [People Counter 0.6.5](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.5) once on Windows x64 or an Apple Silicon Mac. Earlier versions cannot discover the new public feed automatically. On Linux, install the latest DEB manually.
+Windows x64 and Apple Silicon Mac builds from 0.6.5 check this public feed automatically. For a fresh install or an older version, use the [latest full package](https://github.com/kkidfall/PeopleCounter/releases/latest). To test an update from 0.6.5, launch that version and let it download the newer package. Updates are full downloads, even for small changes. On Linux, install the latest DEB manually.
 
 ## Using updates
 

@@ -1,8 +1,19 @@
-# Desktop test builds 0.6.5
+# Desktop test builds 0.6.6
 
 [Install and use](INSTALL.md) · [Runtime sources and hashes](desktop/runtimes.json) · [Original license review](SOURCES.md)
 
 The three test packages were assembled locally on macOS. Downloads are public. The counter runs locally. Production signing and notarization are outstanding. No credentials were created. The earlier PyInstaller script remains an alternate native one-folder experiment. All builds embed Python and OpenCV. The Mac launcher uses AppKit and a nonpersistent WebKit dashboard. Windows uses a sandboxed Electron renderer. Linux uses the system browser and local OpenCV windows. The managed Python environment is unchanged.
+
+## Partial overlap in 0.6.6
+
+[Downloads](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.6) · [Checksums](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.6/SHA256SUMS) · [Alignment guide](INSTALL.md#align-two-cameras)
+
+- Start the installed 0.6.5 Windows or Apple Silicon app to test automatic discovery. **Updates** shows progress. The 264,077,161-byte Windows installer and 98,662,304-byte Mac archive passed local staging, verification, reuse and cleanup with simulated metadata. Package checks covered 2,080 staged Windows files, the NSIS header, the Debian archive and 2,602 Mac files. A disposable Mac update from 0.6.5 respected the busy guard, kept the old copy and passed the CPU self-test.
+- 198 Python and 34 JavaScript tests passed. WebKit exercised the staged Windows dashboard with simulated devices and a mock desktop bridge. Both manual setup and automatic matching stay local. No new runtime dependencies, physical camera capture or additional models were used.
+- Run `python verify_auto_align.py` with telemetry declined for a dual-worker synthetic test. Two partly overlapping MJPEG videos yielded 23 supporting matches, 0.15 px median fit error and 0.51 px center projection error at 960 × 540. The plan was activated in both workers and persisted across restart. Unit tests rejected disjoint, masked, blank and tightly clustered cases.
+- With existing benchmark media, add `--excon --caviar`. In five EXCON windows we compared two overlapping crops with a known perspective change from the **same recording**. Maximum transfer errors across nine grid locations per window were 0.97, 0.49, 0.63, 0.55 and 0.79 preview pixels respectively for aisle west, aisle east, outdoor opening, outdoor closing and indoor. This checks coordinate mapping. There is no parallax in these simulated pairs.
+- The actual paired CAVIAR views of ThreePastShop1, ThreePastShop2 and OneStopMoveEnter1 yielded **zero reliable automatic proposals in three attempts**. The matcher declined each for insufficient common stationary details. Use manual alignment in these cases. No counting accuracy improvement is claimed.
+- Native Windows and Linux execution and the full Windows automatic download, install and restart still need device testing. Distribution signatures are outstanding. The outer Mac app passes its ad hoc signature check. The existing OpenVINO library still fails individual signature verification, with unchanged bytes matching its package record.
 
 ## Automatic public updates in 0.6.5
 
@@ -80,7 +91,7 @@ Use the approved local Python and Node runtimes from the project root. Use a tem
 node --test tests/*.cjs
 node desktop/verify_pipe.cjs .venv-mac-retry/bin/python
 .venv-mac-retry/bin/python -B desktop/verify_releases.py
-bundle="dist/0.6.5/People Counter.app/Contents"
+bundle="dist/0.6.6/People Counter.app/Contents"
 .venv-mac-retry/bin/python -B desktop/verify_launch.py "$bundle/MacOS/PeopleCounter"
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_mac_update.py
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_update_stop.py

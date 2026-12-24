@@ -109,19 +109,30 @@
 <div class="row"><h2>Camera alignment</h2><span id="step"></span></div>
 <p id="alignWarning" role="status"></p>
 <div id="choosePair">
-<p>Choose two fixed cameras that see the same floor rectangle. Use the clearest view as primary.</p>
-<label class="cornerAssist"><input type="checkbox" id="cornerAssist"> Snap clicks to nearby corners</label>
-<small>Optional. Refines a click by up to 9 preview pixels. Check each mark and undo any that move to the wrong edge.</small>
+<p>Use the clearest camera as primary. Only part of the floor needs to appear in both views.</p>
 <form id="beginPair"><label>Primary camera<select id="viewA"></select></label><label>Second camera<select id="viewB"></select></label>
-<button class="go">Mark floor corners</button></form>
-<small id="readyPair"></small></div>
+<div class="alignOptions">
+<div><strong>Find overlap automatically</strong>
+<p>Compare stationary details in both videos and suggest a shared area. Review it before saving.</p>
+<button id="scanPair" class="go">Find overlap</button></div>
+<div><strong>Measured alignment</strong>
+<p>Pick the same four floor points in both views. Start with the same physical corner.</p>
+<button id="manualPair">Mark manually</button>
+<label class="cornerAssist"><input type="checkbox" id="cornerAssist" checked> Snap to nearby corners</label></div>
+</div></form>
+<small id="readyPair" role="status"></small></div>
 <div id="markPair" hidden>
-<p>Click the same four floor corners in <strong>each preview</strong>. Start at A, follow the width to B, then turn to C and finish at D. Use a rectangle on the floor. A may appear on opposite sides of the two images.</p>
+<p id="pairGuide" role="status"></p>
 <div class="row"><div class="corners" aria-label="Top down corner order, A B across the top and D C across the bottom"><span>A</span><span>B</span><span>D</span><span>C</span></div>
 <div id="progress"><div><span id="countA"></span><button id="backA">Undo</button></div>
 <div><span id="countB"></span><button id="backB">Undo</button></div></div></div>
-<form id="dimensions"><label>A to B · width in cm<input id="width" type="number" min="50" max="10000" required placeholder="300"></label>
-<label>B to C · depth in cm<input id="depth" type="number" min="50" max="10000" required placeholder="300"></label>
+<form id="dimensions">
+<label id="confirmOverlap" hidden><input type="checkbox" id="floorVerified"> Both outlines match the same floor area</label>
+<label id="widthLabel">A to B · width in cm<input id="width" type="number" min="50" max="10000" required placeholder="300"></label>
+<label id="depthLabel">B to C · depth in cm<input id="depth" type="number" min="50" max="10000" required placeholder="300"></label>
+<button type="button" id="inspectPair" hidden>Compare previews</button>
+<button type="button" id="retryScan" hidden>Scan again</button>
+<button type="button" id="switchManual" hidden>Mark manually</button>
 <button type="button" id="cancelPair">Cancel</button><button id="applyPair" class="go">Save alignment</button></form>
 </div>
 <div id="planPair" hidden>

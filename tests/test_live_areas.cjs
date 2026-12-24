@@ -24,15 +24,15 @@ function chooser(){
 test('only live profiles 1 and 4 are selected and submitted with the matching sessions',()=>{
   const {el,load,calls}=chooser();
   load([]);
-  assert.equal(el('submit').disabled,true);
+  assert.equal(el('scanPair').disabled,true);
   load([1]);
-  assert.equal(el('submit').disabled,true);
+  assert.equal(el('scanPair').disabled,true);
   load([1,4]);
   assert.equal(el('viewA').value,'1');
   assert.equal(el('viewB').value,'4');
   assert.equal(el('viewA').options.length,2);
   assert.deepEqual(el('viewB').options.map(x=>x.text),['Same webcam · #0 — Booth camera 1','Same webcam · #2 — Booth camera 4']);
-  assert.equal(el('submit').disabled,false);
+  assert.equal(el('scanPair').disabled,false);
   el('cornerAssist').checked=true;
   el('beginPair').onsubmit({preventDefault(){}});
   assert.deepEqual(JSON.parse(JSON.stringify(calls)),[{action:'begin',data:{ids:[1,4],runs:[101,104],assist:true}}]);
@@ -49,5 +49,23 @@ test('swapping the primary survives refresh and same-length replacement of a run
   assert.equal(el('viewA').value,'4');
   assert.equal(el('viewB').value,'2');
   load([2]);
-  assert.equal(el('submit').disabled,true);
+  assert.equal(el('scanPair').disabled,true);
+});
+
+test('automatic uses both live session ids and never mixes scan mode with snapping',()=>{
+  const {el,load,calls}=chooser();
+  load([1]);
+  assert.equal(el('manualPair').disabled,true);
+  load([1,4]);
+  el('cornerAssist').checked=true;
+  el('beginPair').onsubmit({submitter:el('scanPair'),preventDefault(){}});
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)),[{action:'begin',data:{ids:[1,4],runs:[101,104],automatic:true}}]);
+});
+test('the manual guide requests the same physical point in the other camera',()=>{
+  const src=fs.readFileSync(path.join(__dirname,'../web/panel.js'),'utf8');
+  const ctx=vm.createContext({});
+  vm.runInContext(src.slice(src.indexOf('function floorGuide('),src.indexOf('function alignmentView(')),ctx);
+  assert.match(ctx.floorGuide({counts:[1,0]}),/A in the second/);
+  assert.match(ctx.floorGuide({counts:[2,4]}),/C in the primary/);
+  assert.match(ctx.floorGuide({counts:[4,4],automatic:true,fit:{matches:30,error:1}}),/floor detail/);
 });

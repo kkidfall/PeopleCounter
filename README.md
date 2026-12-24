@@ -1,8 +1,10 @@
 # People Counter
 
-[Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.5/PeopleCounter-0.6.5-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.5) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
+[Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.6/PeopleCounter-0.6.6-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.6) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
 
-**0.6.5** checks GitHub automatically on Windows and Apple Silicon Mac. Install it once to get future downloads without a GitHub account or setup. These are test builds without production publisher signatures. Read the [Mac signature warning](INSTALL.md) before using the Mac package.
+**0.6.6** adds **Align cameras → Find overlap** for partially overlapping cameras. The app suggests a common patch using stationary details. Click a floor feature to check its position in the other view. Confirm the outline only if it covers the same floor. [Limitations and test results](RELEASE.md).
+
+To test the update from 0.6.5, launch that version on Windows or Apple Silicon Mac. It should fetch 0.6.6 automatically. Open **Updates** to see progress. These are test builds without production publisher signatures. Read the [Mac signature warning](INSTALL.md) before using the Mac package.
 
 Use **Set main area** and **Add spot** below the previews. Start the cameras you want to use, then choose **Align cameras**. The picker lists only the running views ready for alignment, with the device model, index and saved profile. [See the alignment example](docs/alignment-demo.png).
 
@@ -20,13 +22,13 @@ For distinct entrances use **Opening line**. Click the two ends, then a point in
 
 ## Alignment, schedules and exports
 
-- In **Booth cameras**, run two fixed views, then use **Align cameras**. Match the same four physical corners, enter dimensions in centimetres and draw shared polygons once. Use the combined estimate and review uncertain groups. Each preview shows its own observations.
+- In **Booth cameras**, run two fixed views, then use **Align cameras**. Try **Find overlap** for a relative plan. For measured alignment choose **Mark manually**, click the same four physical corners, enter dimensions in centimetres and draw shared polygons once. Use the combined estimate and review uncertain groups. Each preview shows its own observations.
 - Set **Schedule** separately on each profile. Save days, local hours and optional event dates. Enable each schedule while stopped. Quit disarms schedules while retaining the hours.
 - **Export counts** prepares local CSV or JSON. Export sessions or recorded interval totals. Files include station and area names. Sharing is manual. See [setup, report definitions and limitations](INSTALL.md#align-two-cameras).
 
 ## Desktop test packages
 
-Start with the [installation guide](INSTALL.md) and [0.6.5 packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.5). Windows 11 x64 and Apple Silicon Mac open the camera picker in a dedicated window. Check the devices you want under **Connected cameras**, then **Start selected**. Windows reads its own packaged UI and communicates with its engine over private pipes. See the [three-camera simulation](docs/three-camera-demo.png) and [Windows setup](INSTALL.md#windows-quick-check). The Windows build shows device metadata and diagnostics beneath the live previews. Each preview has its own profile, count labels and **Expand** control. Use **Rename camera** while stopped. Under **Monitoring spots**, choose **Add spot**, click corners and **Save spot**. Each of up to eight booth profiles supports a primary area and eleven extra areas. The [Mac project launcher](Open%20People%20Counter.command) reuses project-local settings. The Ubuntu 22.04 amd64 package retains browser controls and separate OpenCV video windows.
+Start with the [installation guide](INSTALL.md) and [0.6.6 packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.6). Windows 11 x64 and Apple Silicon Mac open the camera picker in a dedicated window. Check the devices you want under **Connected cameras**, then **Start selected**. Windows reads its own packaged UI and communicates with its engine over private pipes. See the [three-camera simulation](docs/three-camera-demo.png) and [Windows setup](INSTALL.md#windows-quick-check). The Windows build shows device metadata and diagnostics beneath the live previews. Each preview has its own profile, count labels and **Expand** control. Use **Rename camera** while stopped. Under **Monitoring spots**, choose **Add spot**, click corners and **Save spot**. Each of up to eight booth profiles supports a primary area and eleven extra areas. The [Mac project launcher](Open%20People%20Counter.command) reuses project-local settings. The Ubuntu 22.04 amd64 package retains browser controls and separate OpenCV video windows.
 
 Windows and Mac check for [new releases](GITHUB-UPDATES.md) on startup and every six hours while open. Choose **Updates** to check now, disable automatic downloads or [install from a file](INSTALL.md#offline-updates). The project Mac launcher blocks external IP. Open the installed Mac app for online checks. Linux uses manual DEB updates. Windows and Linux still require native validation. See [release checks](RELEASE.md).
 

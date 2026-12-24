@@ -124,6 +124,8 @@ class Panel:
         self.spots = Spots(self,spots)
         self.marking = self.projection = None
         self.assist = False
+        self.automatic = False
+        self.probe=self.dot=None
         self.features = []
         self.marks = []
         self.shared = []
@@ -146,10 +148,13 @@ class Panel:
 
     def command(self, command):
         action,value = command
-        if action in ('mark','mark-assisted','project'):
+        if action in ('mark','mark-assisted','find-overlap','project'):
             self.corners=self.new_name=self.start=None
             self.marking = value if action!='project' else None
             self.assist = action=='mark-assisted'
+            self.automatic = action=='find-overlap'
+            self.probe=self.dot=None
+            self.message=''
             self.features = []
             self.projection = value if action=='project' else None
             self.marks=[]
@@ -164,8 +169,18 @@ class Panel:
                     c.floor=floor
                     self.shared.append((name,c))
             return
+        if action=='dot':
+            token,point=value
+            if self.automatic and token==self.marking:
+                self.dot=point
+            return
+        if action=='suggest':
+            token,marks=value
+            if self.automatic and token==self.marking:
+                self.marks=marks
+            return
         if action=='unmark':
-            if value==self.marking and self.marks:
+            if not self.automatic and value==self.marking and self.marks:
                 self.marks.pop()
             return
         if (self.marking or self.shared) and action not in ('mouse','key','clear'):
@@ -203,7 +218,7 @@ class Panel:
 
     def edit(self,key):
         if (self.marking or self.shared) and key not in (76,108,67,99):
-            if self.marking and key in (8,127) and self.marks:
+            if self.marking and not self.automatic and key in (8,127) and self.marks:
                 self.marks.pop()
             return
         if key in (76,108):
@@ -275,7 +290,9 @@ class Panel:
         y -= HEADER
         point = max(0, min(self.width-1, x)), max(0, min(self.height-1, y))
         if self.marking:
-            if (event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height and 0<=x<self.width
+            if self.automatic and self.marks and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height:
+                self.probe=point
+            if (not self.automatic and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height and 0<=x<self.width
                     and len(self.marks)<4):
                 self.marks.append(self.snap(point) if self.assist else point)
             return
@@ -337,6 +354,12 @@ class Panel:
         if self.marking:
             self.message=('Click floor corner '+'ABCD'[len(self.marks)] if len(self.marks)<4
                           else 'A - D marked. Check the same order on both cameras.')
+            if self.automatic:
+                self.message='Click a floor detail inside A-D to compare' if self.marks else 'Find overlap   |   See alignment panel'
+                if self.dot:
+                    cv.circle(view,self.dot,11,(30,24,16),5,cv.LINE_AA)
+                    cv.circle(view,self.dot,11,WHITE,2,cv.LINE_AA)
+                    cv.circle(view,self.dot,4,(255,210,10),-1,cv.LINE_AA)
             for j,(x,y) in enumerate(self.marks):
                 if j or len(self.marks)==4:
                     cv.line(view,self.marks[j-1],(x,y),GOLD,2)

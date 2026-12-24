@@ -590,9 +590,9 @@ function chooseLivePair(a,locations){
   }
   function sync(){
     const ready=menus.every(m=>ids.includes(m.value))&&menus[0].value!==menus[1].value;
-    el('beginPair').querySelector('button').disabled=!ready;
+    el('scanPair').disabled=el('manualPair').disabled=!ready;
     const drawing=locations.filter(p=>p.run&&p.drawing);
-    el('readyPair').textContent=ready?'Both views are live. Mark the same four corners in each preview.':
+    el('readyPair').textContent=ready?'Both views are ready.':
       drawing.length?'Save or cancel the open spot drawing on '+drawing.map(cameraLabel).join(', ')+'.':
       ids.length===1?'One camera is ready. Start another camera and wait for both feeds to be counting.':
       'Start two cameras. Only running, editable views with fresh video appear here.';
@@ -609,7 +609,9 @@ function chooseLivePair(a,locations){
     e.preventDefault();
     const pair=menus.map(m=>live.find(p=>String(p.id)===m.value));
     if(pair.some(p=>!p)||pair[0]===pair[1])return;
-    align('begin',{ids:pair.map(p=>p.id),runs:pair.map(p=>p.run),assist:el('cornerAssist').checked});
+    const automatic=e.submitter===el('scanPair');
+    align('begin',{ids:pair.map(p=>p.id),runs:pair.map(p=>p.run),
+      ...(automatic?{automatic:true}:{assist:el('cornerAssist').checked})});
   };
 }
 function showAlignment(){
@@ -617,15 +619,31 @@ function showAlignment(){
   el('alignTool').scrollIntoView({block:'nearest'});
 }
 el('quickAlign').onclick=showAlignment;
+function floorGuide(draft){
+  const [a,b]=draft.counts;
+  if(draft.automatic){
+    if(!draft.fit)return draft.hints[0].startsWith('No reliable')||draft.hints[0].includes('timed out')?
+      'Try again with fewer people in view, or mark a smaller shared rectangle manually.':
+      'Comparing the two views on this computer. Keep the cameras still.';
+    return draft.fit.matches+' matching details · '+draft.fit.error+' px median fit error. '+
+      'Click a floor detail inside either outline. Check the dot lands on the same detail in both views. '+
+      'Reject walls, furniture or mismatched points. Only the outlined patch will have shared counts.';
+  }
+  if(a===4&&b===4)return 'Check that each letter identifies the same corner in both previews. Enter the measured width and depth below.';
+  const point='ABCD'[Math.min(a,b)];
+  if(a!==b)return 'Click '+point+' in the '+(a<b?'primary':'second')+' preview. Match the physical point labeled '+point+' in the other view.';
+  return 'Click '+point+' in both previews. '+['Choose a floor corner visible to both cameras.',
+    'Follow the width from A to B.','Turn at B and follow the depth to C.','Complete the rectangle.'][a];
+}
 function alignmentView(a,locations) {
   const changed=a?.revision!==wizard?.revision;
   wizard=a;
   el('alignButton').hidden=!a;
   el('quickAlign').hidden=!a||(!a.plan&&!a.draft&&!locations.some(p=>p.run));
   if(!a) return;
-  el('alignButton').textContent=a.draft?'Mark corners':a.plan?'Shared floor plan':'Align cameras';
+  el('alignButton').textContent=a.draft?(a.draft.automatic?'Review scan':'Mark corners'):a.plan?'Shared floor plan':'Align cameras';
   el('quickAlign').textContent=el('alignButton').textContent;
-  el('step').textContent=a.draft?'2 of 3 · Mark both views':a.plan?'3 of 3 · Shared spots':'1 of 3 · Choose two views';
+  el('step').textContent=a.draft?(a.draft.automatic?'2 of 3 · Scan both views':'2 of 3 · Mark both views'):a.plan?'3 of 3 · Shared spots':'1 of 3 · Choose two views';
   el('alignWarning').textContent=a.warning;
   el('choosePair').hidden=!!(a.plan||a.draft);
   el('markPair').hidden=!a.draft;
@@ -633,20 +651,36 @@ function alignmentView(a,locations) {
   const profile=id=>locations.find(p=>p.id===id);
   const label=id=>cameraLabel(profile(id));
   if(a.draft) {
+    const scan=a.draft.automatic;
     if(changed){
       openTool('align');
-      if(bridge)el('screens').scrollIntoView({block:'start'});
+      el('floorVerified').checked=false;
+      if(bridge&&!scan)el('screens').scrollIntoView({block:'start'});
     }
+    el('switchManual').hidden=el('retryScan').hidden=!scan;
+    el('inspectPair').hidden=!bridge||!scan||!a.draft.fit;
+    el('confirmOverlap').hidden=!scan||!a.draft.fit;
+    el('widthLabel').hidden=el('depthLabel').hidden=scan;
+    el('width').disabled=el('depth').disabled=scan;
+    el('applyPair').textContent=scan?'Use shared overlap':'Save alignment';
+    el('pairGuide').textContent=floorGuide(a.draft);
+    const next=scan?'':'ABCD'[Math.min(...a.draft.counts)];
+    for(const letter of document.querySelectorAll('.corners span'))letter.classList.toggle('current',letter.textContent===next);
     for(const [i,side] of ['A','B'].entries()) {
       const n=a.draft.counts[i];
-      el('count'+side).textContent=label(a.draft.ids[i])+' · '+n+'/4'+(n<4?' · Click '+'ABCD'[n]:' · Ready');
+      el('count'+side).textContent=label(a.draft.ids[i])+' · '+(scan?a.draft.hints[i]:n+'/4'+(n<4?' · Click '+'ABCD'[n]:' · Ready'));
+      el('back'+side).hidden=scan;
       el('back'+side).disabled=!n;
     }
     const ready=a.draft.ids.every(id=>a.choices.includes(id));
     if(!ready)el('alignWarning').textContent='Both views must be live to save. Wait for the cameras or cancel.';
-    el('applyPair').disabled=!ready||a.draft.counts.some(n=>n!==4);
+    else if(a.draft.issue)el('alignWarning').textContent=a.draft.issue;
+    const incomplete=!ready||!!a.draft.issue||a.draft.counts.some(n=>n!==4);
+    const allow=()=>{el('applyPair').disabled=incomplete||(scan&&(!a.draft.fit||!el('floorVerified').checked));};
+    el('floorVerified').onchange=allow;
+    allow();
   } else if(a.plan) {
-    el('planInfo').textContent=a.plan.ids.map(label).join(' + ')+' · '+a.plan.width+' × '+a.plan.depth+' cm · '+
+    el('planInfo').textContent=a.plan.ids.map(label).join(' + ')+' · '+(a.plan.relative?'Shared overlap · Relative scale · ':a.plan.width+' × '+a.plan.depth+' cm · ')+
       (a.active?'Showing this camera’s counts on each preview. See shared estimates below.':'Start both cameras to project this plan.');
     if(changed) {
       planPoints=[];
@@ -671,9 +705,13 @@ function alignmentView(a,locations) {
 }
 for(const [i,side] of ['A','B'].entries()) el('back'+side).onclick=()=>align('undo',{camera:wizard.draft.ids[i]});
 el('cancelPair').onclick=()=>align('cancel');
+el('inspectPair').onclick=()=>el('screens').scrollIntoView({block:'start'});
+el('switchManual').onclick=()=>align('manual');
+el('retryScan').onclick=()=>align('retry');
 el('dimensions').onsubmit=e=>{
   e.preventDefault();
-  align('apply',{width:Number(el('width').value),depth:Number(el('depth').value)});
+  align('apply',wizard.draft.automatic?{confirmed:el('floorVerified').checked}:
+    {width:Number(el('width').value),depth:Number(el('depth').value)});
 };
 el('unlink').onclick=()=>{
   if(confirm('Remove this alignment and its shared spots? Individual areas and saved counts will remain.')) align('unlink');
@@ -1195,9 +1233,10 @@ function previewEditor(slot,run,showName=false){
     plan.hidden=index<0&&!shared;
     if(index>=0){
       const n=a.draft.counts[index];
-      progress.textContent=n<4?'Floor marks · Click '+('ABCD'[n])+' ('+n+'/4)':'All 4 corners marked';
-      back.hidden=false;back.disabled=!n;
-      jump.textContent=a.draft.counts.every(n=>n===4)?'Enter dimensions':'Alignment';
+      progress.textContent=a.draft.automatic?a.draft.hints[index]:
+        n<4?'Floor marks · Click '+('ABCD'[n])+' ('+n+'/4)':'All 4 corners marked';
+      back.hidden=a.draft.automatic;back.disabled=!n;
+      jump.textContent=a.draft.automatic?'Review overlap':a.draft.counts.every(n=>n===4)?'Enter dimensions':'Alignment';
     }else if(shared){
       progress.textContent='Shared floor plan active';
       back.hidden=true;jump.textContent='Manage shared spots';

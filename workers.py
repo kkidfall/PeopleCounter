@@ -59,6 +59,7 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
         last_spots = None
         preview_at = 0
         marks_sent = None
+        sample=sample_key=None
         while True:
             if pipe.poll(max(0, next_frame-time.monotonic())):
                 command = pipe.recv()
@@ -73,6 +74,8 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                         pass
                 elif panel is not None:
                     panel.command(command)
+                    if sample_key!=panel.marking:
+                        sample=sample_key=None
                 continue
             if file_input:
                 ok, frame = cap.read()
@@ -114,11 +117,29 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
             last = now
             active=overlap and (isinstance(panel.counter.zone,Polygon) or bool(panel.spots.items) or bool(panel.shared))
             boxes,weak=detector.analyse(detect,frame,view,settings['analysis'],region,active,tracker)
+            if panel.automatic:
+                from auto_align import features,stable
+                if panel.marking!=sample_key or (sample and now-sample[0]>=.55):
+                    sample_key=panel.marking
+                    try:
+                        local=features(cv,view,[*boxes,*weak])
+                        if sample is None:
+                            sample=(now,local)
+                        else:
+                            pipe.send(('features',sample_key,stable(cv,sample[1],local)))
+                            sample=None
+                        del local
+                    except (AttributeError,cv.error,ValueError):
+                        pipe.send(('features',sample_key,None))
+                        sample=None
+                if panel.probe:
+                    pipe.send(('probe',panel.marking,panel.probe))
+                    panel.probe=None
             stats=rate.observe(frame)
             if stats:
                 pipe.send(('quality',stats))
             rendered = panel.draw(view,boxes,name,weak,embedded=native)
-            if panel.marking:
+            if panel.marking and not panel.automatic:
                 marks=(panel.marking,panel.marks.copy())
                 if marks!=marks_sent:
                     pipe.send(('marks',*marks))

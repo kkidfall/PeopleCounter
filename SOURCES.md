@@ -58,3 +58,7 @@ The Windows shell uses a [session-specific Electron protocol](https://www.electr
 ## GitHub updates in 0.6.5
 
 The desktop release client uses Python's standard library, the [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release), [release assets](https://docs.github.com/en/rest/releases/assets#get-a-release-asset). The public feed requires no credentials. Legacy custom private configurations use Windows [CredReadW](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credreadw) or macOS Keychain. No new packages or models were added. The Mac build retains the bundled interpreter's rejected certificate file so it can initialize its own TLS context. See GITHUB-UPDATES.md for the automatic checks, opt-out and trust boundaries.
+
+## Overlap proposals in 0.6.6
+
+The optional markerless alignment uses SIFT features, reciprocal descriptor matching and RANSAC homography estimation in the existing OpenCV package. It needs no additional model or service. Both workers exclude detected person boxes and compare two samples locally. The coordinator discards the temporary feature sets. Saving keeps the approved geometry, camera profile IDs and shared areas. No images or descriptors are included in the saved plan or count exports. A stationary surface can still be a wall or table. Verify the suggested floor patch in both views before use.

@@ -348,7 +348,7 @@ class Fleet:
                             if self.display:
                                 self.display.push(i,job['id'],msg[1],msg[2])
                             continue
-                        if msg[0] in ('size','marks','projected'):
+                        if msg[0] in ('size','marks','features','probe','projected'):
                             self.alignment.message(i,*msg)
                             continue
                         if msg[0]=='spots':
