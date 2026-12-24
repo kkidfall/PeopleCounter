@@ -124,6 +124,9 @@ class Panel:
         self.spots = Spots(self,spots)
         self.marking = None
         self.projections = {}
+        self.mirrors = {}
+        self.mirrored_main = None
+        self.primary_edited = False
         self.numbered = self.walking = self.landmarks = False
         self.booth_total = None
         self.motion = None
@@ -154,8 +157,22 @@ class Panel:
     def show_shared(self):
         return bool(self.shared and not self.booth_total)
 
+    @property
+    def active_counter(self):
+        return self.mirrors[self.mirrored_main] if self.mirrored_main else self.counter
+
     def command(self, command):
         action,value = command
+        if action=='mirrors':
+            previous=self.active_counter
+            self.mirrors={m:self.mirrors.get(m) or configured_counter(m.zone,self.booth,self.crowd)
+                          for m in value}
+            self.mirrored_main=next((m for m in value if m.key==1),None)
+            if self.active_counter is not previous:
+                self.active_counter.tracks.clear()
+                self.selected=None
+                self.trail.clear()
+            return
         if action=='booth':
             self.booth_total=value
             return
@@ -290,6 +307,7 @@ class Panel:
                         self.new_name=None
                     else:
                         self.counter = configured_counter(Polygon(tuple(self.corners)), self.booth, self.crowd)
+                        self.primary_edited=True
                     self.corners = None
                     self.message = ''
                 except ValueError as error:
@@ -353,6 +371,7 @@ class Panel:
                     self.message='Calibrated area locked. Edit boundary_cm in your feed file.'
                 elif min(r-l, b-t) >= 40:
                     self.counter = configured_counter(Zone(l,t,r,b),self.booth,self.crowd)
+                    self.primary_edited=True
                     self.message = ''
                 else:
                     self.message = 'Too small. Drag at least 40 x 40 pixels.'
@@ -364,7 +383,7 @@ class Panel:
             self.floor_features(view,boxes)
         if self.web_labels:
             self.glyphs.clear()
-        c = self.counter
+        c = self.active_counter
         inset=c.booth_inset(self.tracker) if self.booth and isinstance(c.zone,Polygon) else 0
         points=c.update_boxes(boxes,weak,self.tracker,inset)
         for (l,t,r,b),p in zip(boxes,points):
@@ -419,6 +438,9 @@ class Panel:
         elif self.show_shared:
             if not self.selected and not self.message:
                 self.message='Shared plan   |   Labels show this camera only'
+        elif self.mirrored_main:
+            for a,b in self.mirrored_main.edges:
+                cv.line(view,a,b,MINT,2)
         elif isinstance(z,Gate):
             draw_gate(cv,view,z,MINT,self.glyphs)
         elif isinstance(z,Polygon):

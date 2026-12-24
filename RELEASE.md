@@ -1,8 +1,29 @@
-# Desktop test builds 0.6.8
+# Desktop test builds 0.6.9
 
 [Install and use](INSTALL.md) · [Runtime sources and hashes](desktop/runtimes.json) · [Original license review](SOURCES.md)
 
 The three test packages were assembled locally on macOS. Downloads are public. The counter runs locally. Production signing and notarization are outstanding. No credentials were created. The earlier PyInstaller script remains an alternate native one-folder experiment. All builds embed Python and OpenCV. The Mac launcher uses AppKit and a nonpersistent WebKit dashboard. Windows uses a sandboxed Electron renderer. Linux uses the system browser and local OpenCV windows. The managed Python environment is unchanged.
+
+## Draw once across cameras in 0.6.9
+
+[Downloads](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.9) · [Checksums](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.9/SHA256SUMS) · [Setup](INSTALL.md#three-cameras-at-different-angles)
+
+Save a main area, extra spot or opening line on one point-matched camera. Other views display the visible edges automatically. Use **Linked boundaries** beneath a preview to project an older drawing or restore local shapes. Matching does not itself activate default rectangles. A direct pair takes priority, with a two-pair route available for the third view. The preview identifies partial projections and intermediate routes. The frame border never creates an extra counting edge. Projected opening lines preserve the inside direction under reflection. Review old manual lines for gaps or duplicate coverage.
+
+### Offline checks
+
+Three concurrent workers ran the existing person detector and Steady tracker on synchronized synthetic video files of one moving public photo. The files differed by a vertical offset. Cameras 1 and 2 used four matching points. Cameras 2 and 3 used five. The source crossed one way and returned. No external IP access, physical cameras, new models or new dependencies were used. OpenVINO telemetry was declined.
+
+| Case | Local histories, IN / OUT | Booth total, IN / OUT | Duplicate observations merged | Uncertain / skipped |
+| --- | --- | --- | --- | --- |
+| One polygon on camera 1, partial on camera 3 | 3 / 3 | 1 / 1 | 4 | 0 / 0 |
+| One opening on camera 1 | 1 / 1 | 1 / 1 | 4 | 0 / 0 |
+| Earlier workflow with three manual lines | 3 / 3 | 1 / 1 | 4 | 0 / 0 |
+
+Run `python verify_booth.py --main`, `python verify_booth.py --project` and `python verify_booth.py` respectively. A projected primary contributes to each camera’s primary history. Extra projected badges are temporary, so only the original opening is in raw opening history. All three views contributed to the combined estimate. Tests also checked the saved total after restart. This controlled replay is a functional check. Accuracy with physical cameras, different real angles, crowds, occlusions and the actual booth remains unmeasured for this feature.
+
+- 237 Python and 35 Node tests passed, including partial and concave shapes, reversed views, jitter, direction, invalid geometry, duplicate line guards and restoration. WebKit ran the staged dashboard with three simulated previews. It projected an existing main area, restored the local areas, reapplied projection and started the combined total.
+- Package checks covered the NSIS header and 2,083 Windows staging files, all Debian archive members and 2,605 Mac files. Windows and Linux execution remains untested here. Windows and Mac update staging passed with local release bytes. The Mac 0.6.8 disposable upgrade, backup, shutdown guard, desktop pipe checks and packaged photo inference passed. The Mac outer signature verified. The bundled OpenVINO core library still fails individual signature validation despite matching its wheel record. Production signing and notarization are outstanding.
 
 ## Combined booth counts and independent matches in 0.6.8
 
@@ -136,14 +157,14 @@ Updates are [offline and user initiated](INSTALL.md#offline-updates). The Window
 
 ### Repeat the local checks
 
-Use the approved local Python and Node runtimes from the project root. Use a temporary project HOME and TMPDIR. Restrict external IP, allow only loopback and quit any running copy before the integration checks. The packaged update replacement check also requires the original local 0.6.7 ZIP and its checksum file.
+Use the approved local Python and Node runtimes from the project root. Use a temporary project HOME and TMPDIR. Restrict external IP, allow only loopback and quit any running copy before the integration checks. The packaged update replacement check also requires the original local 0.6.8 ZIP and its checksum file.
 
 ```sh
 .venv-mac-retry/bin/python -B -m unittest discover -s tests
 node --test tests/*.cjs
 node desktop/verify_pipe.cjs .venv-mac-retry/bin/python
 .venv-mac-retry/bin/python -B desktop/verify_releases.py
-bundle="dist/0.6.8/People Counter.app/Contents"
+bundle="dist/0.6.9/People Counter.app/Contents"
 .venv-mac-retry/bin/python -B desktop/verify_launch.py "$bundle/MacOS/PeopleCounter"
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_mac_update.py
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_update_stop.py

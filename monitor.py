@@ -19,6 +19,8 @@ COLORS = [(255,188,80),(120,189,255),(232,120,229),(114,232,205),
 
 
 def anchor(zone):
+    if hasattr(zone,"anchor"):
+        return zone.anchor
     if isinstance(zone, Gate):
         points=(zone.a,zone.b)
     elif isinstance(zone, Polygon):
@@ -131,6 +133,17 @@ class Spots:
                 else:
                     for a,b in c.zone.edges:
                         cv.line(view,a,b,ink,2)
+        for m,c in p.mirrors.items():
+            if m.key==1:
+                continue
+            c.update_boxes(boxes,weak,p.tracker,c.booth_inset(p.tracker) if p.booth else 0)
+            if not p.marking and not p.show_shared:
+                ink=COLORS[(m.key-2)%len(COLORS)]
+                if isinstance(m.zone,Gate):
+                    draw_gate(cv,view,m.zone,ink,p.glyphs)
+                else:
+                    for a,b in m.edges:
+                        cv.line(view,a,b,ink,2)
         for j,(_,c) in enumerate(p.shared):
             c.update_boxes(boxes,weak,p.tracker,c.booth_inset(p.tracker))
             if p.marking or not p.show_shared:
@@ -140,9 +153,14 @@ class Spots:
 
     def badges(self, totals):
         p = self.panel
-        entries=[('Primary',p.counter.zone,*totals,PRIMARY_COLOR)]
+        main=p.mirrored_main
+        entries=[(f'Main from #{main.origin}' if main else 'Primary',main or p.counter.zone,*totals,PRIMARY_COLOR)]
         entries.extend((name,c.zone,c.entered,c.left,COLORS[(key-2)%len(COLORS)])
                        for key,(name,c) in self.items.items())
+        entries.extend((f'#{m.origin} {m.name}'[:32],m,c.entered,c.left,COLORS[(m.key-2)%len(COLORS)])
+                       for m,c in p.mirrors.items() if m.key!=1)
+        # Local additions can arrive one frame before the manager removes a mirror.
+        entries=entries[:LIMIT]
         if p.marking:
             return [dict(glyphs=p.glyphs,hint=p.message)] if p.web_labels else []
         if p.show_shared:
@@ -176,7 +194,7 @@ class Spots:
             x,y,w,h=item['rect']
             a,b=item['point']
             cv.line(view,(a,b),(max(x,min(a,x+w)),max(y,min(b,y+h))),item['color'][::-1],2,cv.LINE_AA)
-        for key,item in zip(range(1,len(labels)+1) if self.panel.show_shared else (1,*self.items),labels):
+        for key,item in enumerate(labels,1):
             x,y,w,h=item['rect']
             color=item['color'][::-1]
             cv.rectangle(view,(x,y),(x+w,y+h),(34,27,14),-1)

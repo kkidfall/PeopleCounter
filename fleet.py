@@ -11,6 +11,7 @@ from floor import Floor
 from agreement import Agreement
 from alignment import Alignment
 from booth import Booth
+from projection import Projections
 from operating import Weekly
 from quality import Quality,check
 from tracking import MODES
@@ -116,6 +117,7 @@ class Fleet:
         self.quality=Quality(self,True)
         self.alignment=Alignment(self)
         self.booth=Booth(self)
+        self.projections=Projections(self)
         self.db.commit()
 
     def add_camera(self,name,camera):
@@ -271,6 +273,7 @@ class Fleet:
         job=self.running.pop(i)
         self.booth.finish(i)
         self.alignment.finish(i)
+        self.projections.refresh()
         if self.display:
             self.display.push(i,job['id'],b'')
         for pair in self.pairs:
@@ -292,7 +295,7 @@ class Fleet:
         with self.db as db:
             db.execute('UPDATE runs SET ended=?,result=? WHERE id=?',(time.time(),result,job['id']))
 
-    def _update(self,i,stamp,totals,area,events,proof=()):
+    def _update(self,i,stamp,totals,area,events,proof=(),redrawn=False):
         job=self.running[i]
         if job['last'] is not None and stamp<=job['last']:
             return
@@ -302,7 +305,7 @@ class Fleet:
         self.association.add(i,stamp,events,self.clock())
         for pair in self.pairs:
             pair.add(i,stamp,events,self.clock(),proof)
-        if job['totals']!=totals or job.get('area')!=area:
+        if redrawn or job['totals']!=totals or job.get('area')!=area:
             with self.db as db:
                 db.execute('UPDATE runs SET entered=?,departed=? WHERE id=?',(*totals,job['id']))
                 delta=tuple(a-b for a,b in zip(totals,job['totals']))
@@ -316,6 +319,11 @@ class Fleet:
                 if area and i not in self.floors:
                     db.execute('UPDATE feeds SET zone=? WHERE id=?',(json.dumps(area),i))
             job.update(totals=totals,area=area)
+            if redrawn:
+                self.projections.saved(i,1)
+            elif area and i in self.projections.targets and not job.get('area_ready'):
+                self.projections.refresh()
+            job['area_ready']=True
 
     def tick(self):
         with self.lock:
@@ -360,6 +368,7 @@ class Fleet:
                         if msg[0]=='spots':
                             self.spots.record(i,job['id'],msg[1])
                             job['drawing']=msg[2]
+                            self.projections.spots(i,msg[1])
                             continue
                         if msg[0]=='end':
                             self._finish(i,msg[1])
@@ -413,6 +422,7 @@ class Fleet:
                 locations[-1]['run']=row['id'] if row else None
                 if job and self.edit and not self.simulated and i not in self.floors:
                     locations[-1].update(drawing=job['drawing'],locked=self.alignment.locked(i),
+                                         projection=self.projections.state.get(i),
                                          editable=bool(job.get('dims') and status=='Counting' and online))
                 if self.cameras:
                     mapping=self.cameras.bound.get(i)

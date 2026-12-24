@@ -169,8 +169,8 @@ function setupTotal(open){
 }
 function boundaryHelp(){
   el('boundaryHelp').textContent=el('boothSource').value==='openings'?
-    'For partial views, use + Add spot → Opening line below each camera. Trace only the visible outside edges. All its opening lines count.':
-    'Use Set main area in each preview. Match the entire booth perimeter in every view. For partial coverage, use opening lines to avoid counting internal edges.';
+    'Use + Add spot → Opening line once per outside segment. Check the projected lines and IN arrows. Add a new segment for any outside edge the first camera cannot see.':
+    'Use Set main area on a view that sees the whole perimeter. Check its projected edges on the other cameras. If no view sees the whole booth, use opening lines.';
   el('boundariesReady').checked=false;
 }
 function boothView(data){
@@ -464,7 +464,7 @@ async function refresh() {
     toolsView(data,p);
     if(data.spots?.locked) {
       el('title').textContent=p.name+' · Individual primary';
-      el('hint').textContent=data.alignment?.draft?.method==='landmarks'?'Match numbers in the selected previews. Set counting boundaries separately.':'Individual totals continue separately. The shared floor plan controls both previews. Combined estimates appear below.';
+      el('hint').textContent=data.alignment?.draft?.method==='landmarks'?'Match the same floor details by number. After saving, draw your boundary once.':'Individual totals continue separately. The shared floor plan controls both previews. Combined estimates appear below.';
     }
     el('prev').disabled=!offset;
     el('next').disabled=!data.more;
@@ -527,7 +527,8 @@ async function command(path,body) {
     }
     offset=0;
   } catch(error) {
-    if(path==='/alignment'&&body.action.startsWith('booth-'))el('boothMessage').textContent=error.message;
+    if(path==='/alignment'&&body.action==='project-boundary')el('error').textContent=error.message;
+    else if(path==='/alignment'&&body.action.startsWith('booth-'))el('boothMessage').textContent=error.message;
     else if(path==='/schedule' || path==='/alignment' || path==='/quality') toolError(error.message);
     else el('error').textContent=error.message;
   }
@@ -1357,6 +1358,45 @@ function previewEditor(slot,run,showName=false){
   const progress=part(plan,'span');
   const back=button(plan,'Undo',()=>align('undo',{camera:slot}));
   const jump=button(plan,'Alignment',showAlignment);
+  const mapping=part(box,'div',null,'linkedAreas');
+  const summary=part(mapping,'div',null,'linkedSummary');
+  const details=part(mapping,'details');
+  part(details,'summary','Linked boundaries');
+  const list=part(details,'div');
+  const warnings=part(mapping,'div',null,'linkedWarnings');
+  warnings.setAttribute('role','status');
+  let lastMapping='';
+  function showLinks(p,data,visible){
+    const info=p.projection;
+    mapping.hidden=!visible||!info;
+    if(mapping.hidden)return;
+    const paused=!data.booth?.enabled;
+    const names=data.locations.map(x=>[x.id,x.name]);
+    const signature=JSON.stringify([info,paused,names]);
+    if(signature===lastMapping)return;
+    lastMapping=signature;
+    const label=id=>data.locations.find(x=>x.id===id)?.name||'#'+id;
+    const sending=info.sent.filter(x=>x.enabled);
+    const incoming=info.received.map(x=>x.name+' from '+label(x.camera)+(x.partial?' · Partial':'')+(x.via?' · Via another camera':''));
+    summary.replaceChildren();
+    for(const text of incoming)part(summary,'div',text);
+    for(const x of sending)if(x.views.length)part(summary,'div',x.name+' → '+x.views.map(label).join(', '));
+    if(!incoming.length&&!sending.length)part(summary,'div','New boundaries appear on matched cameras when saved.');
+    list.replaceChildren();
+    part(list,'small',paused?'Check a saved boundary to project it. A new main area replaces the previous projection. Uncheck to restore local areas.':'Pause the booth total to change these settings.');
+    for(const x of info.sent){
+      const row=part(list,'label');
+      const input=part(row,'input');
+      input.type='checkbox';input.checked=x.enabled;input.disabled=!paused;
+      input.setAttribute('aria-label','Project '+x.name+' from '+p.name);
+      part(row,'span',x.name);
+      input.onchange=()=>{
+        input.checked=x.enabled;
+        if(enabled&&!busy&&box.isConnected)align('project-boundary',{camera:slot,spot:x.spot,run,enabled:!x.enabled});
+      };
+    }
+    warnings.textContent=info.warnings.join(' · ');
+  }
   const blocked=part(box,'span',null,'areaWait');
   let camera=null,enabled=false;
   function send(action,fields={}){
@@ -1387,6 +1427,7 @@ function previewEditor(slot,run,showName=false){
     enabled=!!live&&!locked&&!shared&&index<0;
     box.hidden=booths?!data.editor:!data.spots;
     idle.hidden=!enabled||!!drawing;
+    showLinks(p,data,enabled&&!drawing);
     if(drawing||!enabled){
       form.hidden=true;
       add.setAttribute('aria-expanded','false');

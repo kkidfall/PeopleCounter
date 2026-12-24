@@ -1,8 +1,8 @@
-People Counter 0.6.8   |   Test build
+People Counter 0.6.9   |   Test build
 
 On Windows stop any active feeds, choose Quit app in the old dashboard,
-then close the old windows and run the full 0.6.8 installer. Open People
-Counter 0.6.8 from the desktop or Start menu. Look for 0.6.8 and Windows
+then close the old windows and run the full 0.6.9 installer. Open People
+Counter 0.6.9 from the desktop or Start menu. Look for 0.6.9 and Windows
 inside the app and the Connected cameras picker. Windows now reads its
 own dashboard files and uses a private pipe for commands and previews.
 If the history is in use, quit the older counter before choosing Retry.
@@ -32,12 +32,18 @@ Spread the points across the overlap. With five matches, click a new
 detail to check its projected position. Save point matches. Click
 Add camera pair to match 2 + 3 using a different set of details.
 
-For one combined estimate use + Add spot and Opening line in each
-preview. Mark each visible exterior segment once in that camera.
-Where views overlap, trace the same physical edge and IN direction.
-Select Set up total, check two or three linked cameras and choose
-Opening lines. Use Main areas only when every view can trace the full
-same perimeter. Confirm, then Start booth total. Check a test walk
+Draw once on the clearest view after matching. Save a main area,
+opening line or spot. Check the other previews for the visible edges.
+Linked boundaries under a preview lets you project a saved shape or
+restore local boundaries. Pause the booth total before changing links.
+A new main drawing becomes the source for the matched views.
+
+For partial coverage choose + Add spot and Opening line. Mark each
+outside segment once. Verify the IN arrows in all views and add missing
+segments from other angles. Do not redraw existing projected segments.
+Choose Set up total, select two or three cameras and choose Opening
+lines. Use Main areas if one view sees the entire perimeter and the
+others see its projected edges. Start booth total. Check a test walk
 both ways. Today's total includes earlier runs since local midnight.
 History opens the combined chart. Export All in this mode for booth_total.
 
@@ -93,7 +99,7 @@ use up to 960 x 540. Verify all areas after changing resolution.
 
 Under Monitoring spots enter an opening name, choose Opening line, click
 both ends of that entrance, then click INSIDE the booth. Check the IN arrow
-and save. Raw opening lines today adds all readings without matching.
+and save. Raw opening lines today adds locally drawn lines only.
 The combined booth estimate matches direction, time and floor position.
 It counts trips. A repeat visit can count again. Delays, blind spots and
 crowds can cause misses or duplicates. Check the coverage and uncertain

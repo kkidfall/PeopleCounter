@@ -70,3 +70,7 @@ The walk option reuses the packaged Intel detector and existing OpenCV and NumPy
 ## Booth-wide matching in 0.6.8
 
 Independent landmarks use the existing OpenCV affine and perspective transforms and NumPy. The local booth total reuses this project's assignment algorithm. For a short interval, the coordinator receives crossing direction, time and coordinates over local worker pipes. It saves configuration, calibration and aggregate counts. It does not store these crossing positions or identify people. The three-worker test uses the same public standing-person control. Real paired checks use the previously credited CAVIAR material and local visual annotations. No model, dependency or production pin changed.
+
+## Draw-once boundaries in 0.6.9
+
+The project’s own projection and clipping code reuses the existing local camera matches and counters. This update adds no runtime dependencies, model files or external services. The offline three-view controls reuse the existing public photo fixture in synthetic videos.

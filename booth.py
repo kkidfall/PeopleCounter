@@ -146,14 +146,19 @@ class Maps:
 
 def boundary_events(panel,source):
     """Send only crossing coordinates, snapped to the counted exterior edge."""
-    counters=[panel.counter] if source=='primary' else [
-        c for _,c in panel.spots.items.values() if isinstance(c.zone,Gate)]
+    if source=='primary':
+        counters=[panel.active_counter]
+    else:
+        counters=[c for _,c in panel.spots.items.values() if isinstance(c.zone,Gate)]
+        counters.extend(c for c in panel.mirrors.values() if isinstance(c.zone,Gate))
     result=[]
     for counter in counters:
         zone=counter.zone
         if not counter.events:
             continue
-        if isinstance(zone,Gate):
+        if source=='primary' and panel.mirrored_main:
+            edges=panel.mirrored_main.edges
+        elif isinstance(zone,Gate):
             edges=[(zone.a,zone.b)]
         elif isinstance(zone,Polygon):
             edges=zone.edges
@@ -257,6 +262,8 @@ class Booth:
         for i in ids:
             if tuple(self.f.running[i]['dims'])!=maps.sizes[i]:
                 raise ValueError('Preview size changed. Realign the affected views.')
+            if source=='primary' and self.f.projections.state.get(i,{}).get('missing'):
+                raise ValueError(f'Check the projected main area on camera {i} or use opening lines.')
             if source=='openings' and not self.has_gate(i):
                 raise ValueError(f'Add an opening line to camera {i} first.')
         with self.f.db as db:
@@ -268,7 +275,8 @@ class Booth:
             self.attach(i)
 
     def has_gate(self,i):
-        return any(g[2]=='gate' for _,_,g in self.f.spots.load(i)[1])
+        return (any(g[2]=='gate' for _,_,g in self.f.spots.load(i)[1]) or
+                any(isinstance(m.zone,Gate) for m in self.f.running.get(i,{}).get('mirrors',())))
 
     def attach(self,i):
         if self.includes(i) and tuple(self.f.running[i]['dims'])==self.maps.sizes[i]:
@@ -294,6 +302,8 @@ class Booth:
 
     def receive(self,i,key,stamp,events):
         if key!=self.key or not self.includes(i):
+            return
+        if self.source=='primary' and self.f.projections.state.get(i,{}).get('missing'):
             return
         now=self.f.clock()
         if stamp<=self.last.get(i,-1) or now-stamp>MAX_DELAY or stamp>now+.1 or len(events)+len(self.pending)>LIMIT:
@@ -351,6 +361,8 @@ class Booth:
                 issues.append(f'Camera {i} unavailable')
             elif tuple(job['dims'])!=self.maps.sizes[i]:
                 issues.append(f'Camera {i} needs realignment')
+            elif self.source=='primary' and self.f.projections.state.get(i,{}).get('missing'):
+                issues.append(f'Camera {i} needs a visible main boundary')
             elif self.source=='openings' and not self.has_gate(i):
                 issues.append(f'Camera {i} needs an opening line')
             else:

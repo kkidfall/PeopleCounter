@@ -149,6 +149,7 @@ class Alignment:
         if kind=='size':
             self.f.running[i]['dims']=values[0]
             self.activate()
+            self.f.projections.refresh()
             self.f.booth.attach(i)
         elif kind in ('marks','features','probe','step'):
             token,item=values
@@ -274,6 +275,10 @@ class Alignment:
             if msg.get('revision')!=self.revision:
                 raise ValueError('The layout changed. Check the current plan and try again.')
             action=msg.get('action')
+            if action=='project-boundary' and not self.draft:
+                self.f.projections.toggle(msg)
+                self.revision=str(time.monotonic_ns())
+                return
             if action in ('booth-start','booth-stop') and not self.draft:
                 if action=='booth-start':
                     self.f.booth.configure(msg)
@@ -437,6 +442,7 @@ class Alignment:
         self.revision=str(time.monotonic_ns())
         self.warning=''
         self.activate()
+        self.f.projections.refresh()
 
     def activate(self):
         for link in self.links.values():

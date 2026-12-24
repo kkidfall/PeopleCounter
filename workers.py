@@ -112,10 +112,12 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                 panel.counter.tracks.clear()
                 for _,other in panel.spots.items.values():
                     other.tracks.clear()
+                for other in panel.mirrors.values():
+                    other.tracks.clear()
                 for _,other in panel.shared:
                     other.tracks.clear()
             last = now
-            active=overlap and (isinstance(panel.counter.zone,Polygon) or bool(panel.spots.items) or bool(panel.shared))
+            active=overlap and (isinstance(panel.counter.zone,Polygon) or bool(panel.spots.items) or bool(panel.shared) or bool(panel.mirrors))
             boxes,weak=detector.analyse(detect,frame,view,settings['analysis'],region,active,tracker)
             if panel.automatic:
                 from auto_align import features,stable
@@ -161,15 +163,16 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                     events=[(inside,x/dims[0],y/dims[1]) for inside,x,y in c.events]
                     batch.append((events,confirmations(c,now) if secondary else ()))
                 pipe.send(('projected',gen,now,batch))
-            counter = panel.counter
-            changed = previous is not counter
-            previous = counter
+            counter = panel.active_counter
+            changed = previous is not panel.counter
+            previous = panel.counter
             events = [(inside,x/dims[0],y/dims[1]) for inside,x,y in counter.events]
             for inside,_,_ in events:
                 totals[0 if inside else 1] += 1
             proof = confirmations(counter,now) if verify_passages else ()
             if proof or events or changed or now-sent>=1:
-                pipe.send(('frame',now,tuple(totals),encode_zone(counter.zone,*dims),events,proof))
+                pipe.send(('frame',now,tuple(totals),encode_zone(panel.counter.zone,*dims),events,proof,panel.primary_edited))
+                panel.primary_edited=False
                 sent = now
             if not floor and (edit or spots):
                 drawing=panel.drawing

@@ -1,14 +1,16 @@
 # People Counter
 
-[Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.8/PeopleCounter-0.6.8-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.8) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
+[Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.9/PeopleCounter-0.6.9-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.9) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
 
-**0.6.8** combines crossings from two or three cameras into one daily booth estimate. Use **Align cameras → Match 3–5 points** to match scattered floor details by number in 1 + 2, then use **+ Add camera pair** for 2 + 3. Four or five points work best at different angles.
+**0.6.9** lets you draw a boundary once and see the overlapping parts on two or three matched cameras. Use **Align cameras → Match 3–5 points** to match scattered floor details by number in 1 + 2, then use **+ Add camera pair** for 2 + 3. Four or five points work best at different angles.
 
-Trace the exterior with **+ Add spot → Opening line** in each view. Choose **Set up total**, select the linked views, confirm the boundaries and start counting. The app matches likely duplicates by time, direction and floor location. It can still miss or double count crossings. See the [step-by-step guide](INSTALL.md#three-cameras-at-different-angles) and [offline results](RELEASE.md).
+Draw a main area, extra spot or opening line on the clearest view and save. Check the other previews for the projected edges. Use **Linked boundaries** under a preview to project an existing shape or restore independent areas.
+
+For a booth with partial coverage, use **+ Add spot → Opening line** once per outside segment. Check the IN arrows and draw only missing sections from another angle. Choose **Set up total**, select the linked views, confirm the boundaries and start counting. The app matches likely duplicates by time, direction and floor location. It can still miss or double count crossings. See the [step-by-step guide](INSTALL.md#three-cameras-at-different-angles) and [offline results](RELEASE.md).
 
 **Start walk** is experimental. Ask one person to trace a wide loop in both views with feet visible. It worked on a controlled moving-photo test. All three real corridor clips had too few matching positions for a proposal. [Limitations and test results](RELEASE.md).
 
-To test the update from 0.6.7, launch that version on Windows or Apple Silicon Mac. It should fetch 0.6.8 automatically. Open **Updates** to see progress. These are test builds without production publisher signatures. Read the [Mac signature warning](INSTALL.md) before using the Mac package.
+To test the update from 0.6.8, launch that version on Windows or Apple Silicon Mac. It should fetch 0.6.9 automatically. Open **Updates** to see progress. These are test builds without production publisher signatures. Read the [Mac signature warning](INSTALL.md) before using the Mac package.
 
 Use **Set main area** and **Add spot** below the previews. Start the cameras you want to use, then choose **Align cameras**. The picker lists only the running views ready for alignment, with the device model, index and saved profile. [See the alignment example](docs/alignment-demo.png).
 
@@ -22,7 +24,7 @@ A Python desktop app for a fixed camera. The green outline defines a floor area.
 
 Choose **Camera quality** on a stopped input. Start with 1080p and Enhanced. A 4K camera can request 3840 × 2160 and inspect native source tiles. Check the actual received dimensions and processing rate. See [resolution benchmarks](benchmark/excon/RESOLUTION.md) and the [three-camera planning tool](Booth%20camera%20plan.html).
 
-For distinct entrances use **Opening line**. Click the two ends, then a point inside the booth. For a raw sum use one camera per opening. With overlapping coverage configure the booth total above and mark each visible segment once per camera. See [setup and limitations](INSTALL.md#camera-quality-and-openings).
+For distinct entrances use **Opening line**. Click the two ends, then a point inside the booth. For a raw sum use one camera per opening. With overlapping coverage configure the booth total above and draw each outside segment once on the clearest matched camera. See [setup and limitations](INSTALL.md#camera-quality-and-openings).
 
 ## Alignment, schedules and exports
 
@@ -32,7 +34,7 @@ For distinct entrances use **Opening line**. Click the two ends, then a point in
 
 ## Desktop test packages
 
-Start with the [installation guide](INSTALL.md) and [0.6.8 packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.8). Windows 11 x64 and Apple Silicon Mac open the camera picker in a dedicated window. Check the devices you want under **Connected cameras**, then **Start selected**. Windows reads its own packaged UI and communicates with its engine over private pipes. See the [three-camera simulation](docs/three-camera-demo.png) and [Windows setup](INSTALL.md#windows-quick-check). The Windows build shows device metadata and diagnostics beneath the live previews. Each preview has its own profile, count labels and **Expand** control. Use **Rename camera** while stopped. Under **Monitoring spots**, choose **Add spot**, click corners and **Save spot**. Each of up to eight booth profiles supports a primary area and eleven extra areas. The [Mac project launcher](Open%20People%20Counter.command) reuses project-local settings. The Ubuntu 22.04 amd64 package retains browser controls and separate OpenCV video windows.
+Start with the [installation guide](INSTALL.md) and [0.6.9 packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.9). Windows 11 x64 and Apple Silicon Mac open the camera picker in a dedicated window. Check the devices you want under **Connected cameras**, then **Start selected**. Windows reads its own packaged UI and communicates with its engine over private pipes. See the [three-camera simulation](docs/three-camera-demo.png) and [Windows setup](INSTALL.md#windows-quick-check). The Windows build shows device metadata and diagnostics beneath the live previews. Each preview has its own profile, count labels and **Expand** control. Use **Rename camera** while stopped. Under **Monitoring spots**, choose **Add spot**, click corners and **Save spot**. Each of up to eight booth profiles supports a primary area and eleven extra areas. The [Mac project launcher](Open%20People%20Counter.command) reuses project-local settings. The Ubuntu 22.04 amd64 package retains browser controls and separate OpenCV video windows.
 
 Windows and Mac check for [new releases](GITHUB-UPDATES.md) on startup and every six hours while open. Choose **Updates** to check now, disable automatic downloads or [install from a file](INSTALL.md#offline-updates). The project Mac launcher blocks external IP. Open the installed Mac app for online checks. Linux uses manual DEB updates. Windows and Linux still require native validation. See [release checks](RELEASE.md).
 
