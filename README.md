@@ -1,12 +1,14 @@
 # People Counter
 
-[Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.7/PeopleCounter-0.6.7-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.7) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
+[Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.8/PeopleCounter-0.6.8-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.8) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
 
-**0.6.7** lets three cameras share two different floor areas at once. Use **Align cameras → Match 5 points** on cameras 1 and 2. Save the patch, then choose **Shared floor plan → + Add camera pair** to set up 2 and 3 with fresh points. Camera 1 and camera 3 can face different directions with no common ground. Read each pair's estimate separately.
+**0.6.8** combines crossings from two or three cameras into one daily booth estimate. Use **Align cameras → Match 3–5 points** to match scattered floor details by number in 1 + 2, then use **+ Add camera pair** for 2 + 3. Four or five points work best at different angles.
+
+Trace the exterior with **+ Add spot → Opening line** in each view. Choose **Set up total**, select the linked views, confirm the boundaries and start counting. The app matches likely duplicates by time, direction and floor location. It can still miss or double count crossings. See the [step-by-step guide](INSTALL.md#three-cameras-at-different-angles) and [offline results](RELEASE.md).
 
 **Start walk** is experimental. Ask one person to trace a wide loop in both views with feet visible. It worked on a controlled moving-photo test. All three real corridor clips had too few matching positions for a proposal. [Limitations and test results](RELEASE.md).
 
-To test the update from 0.6.6, launch that version on Windows or Apple Silicon Mac. It should fetch 0.6.7 automatically. Open **Updates** to see progress. These are test builds without production publisher signatures. Read the [Mac signature warning](INSTALL.md) before using the Mac package.
+To test the update from 0.6.7, launch that version on Windows or Apple Silicon Mac. It should fetch 0.6.8 automatically. Open **Updates** to see progress. These are test builds without production publisher signatures. Read the [Mac signature warning](INSTALL.md) before using the Mac package.
 
 Use **Set main area** and **Add spot** below the previews. Start the cameras you want to use, then choose **Align cameras**. The picker lists only the running views ready for alignment, with the device model, index and saved profile. [See the alignment example](docs/alignment-demo.png).
 
@@ -20,7 +22,7 @@ A Python desktop app for a fixed camera. The green outline defines a floor area.
 
 Choose **Camera quality** on a stopped input. Start with 1080p and Enhanced. A 4K camera can request 3840 × 2160 and inspect native source tiles. Check the actual received dimensions and processing rate. See [resolution benchmarks](benchmark/excon/RESOLUTION.md) and the [three-camera planning tool](Booth%20camera%20plan.html).
 
-For distinct entrances use **Opening line**. Click the two ends, then a point inside the booth. Assign each physical opening to one feed. The daily opening total includes only these named lines. See [setup and limitations](INSTALL.md#camera-quality-and-openings).
+For distinct entrances use **Opening line**. Click the two ends, then a point inside the booth. For a raw sum use one camera per opening. With overlapping coverage configure the booth total above and mark each visible segment once per camera. See [setup and limitations](INSTALL.md#camera-quality-and-openings).
 
 ## Alignment, schedules and exports
 
@@ -30,7 +32,7 @@ For distinct entrances use **Opening line**. Click the two ends, then a point in
 
 ## Desktop test packages
 
-Start with the [installation guide](INSTALL.md) and [0.6.7 packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.7). Windows 11 x64 and Apple Silicon Mac open the camera picker in a dedicated window. Check the devices you want under **Connected cameras**, then **Start selected**. Windows reads its own packaged UI and communicates with its engine over private pipes. See the [three-camera simulation](docs/three-camera-demo.png) and [Windows setup](INSTALL.md#windows-quick-check). The Windows build shows device metadata and diagnostics beneath the live previews. Each preview has its own profile, count labels and **Expand** control. Use **Rename camera** while stopped. Under **Monitoring spots**, choose **Add spot**, click corners and **Save spot**. Each of up to eight booth profiles supports a primary area and eleven extra areas. The [Mac project launcher](Open%20People%20Counter.command) reuses project-local settings. The Ubuntu 22.04 amd64 package retains browser controls and separate OpenCV video windows.
+Start with the [installation guide](INSTALL.md) and [0.6.8 packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.8). Windows 11 x64 and Apple Silicon Mac open the camera picker in a dedicated window. Check the devices you want under **Connected cameras**, then **Start selected**. Windows reads its own packaged UI and communicates with its engine over private pipes. See the [three-camera simulation](docs/three-camera-demo.png) and [Windows setup](INSTALL.md#windows-quick-check). The Windows build shows device metadata and diagnostics beneath the live previews. Each preview has its own profile, count labels and **Expand** control. Use **Rename camera** while stopped. Under **Monitoring spots**, choose **Add spot**, click corners and **Save spot**. Each of up to eight booth profiles supports a primary area and eleven extra areas. The [Mac project launcher](Open%20People%20Counter.command) reuses project-local settings. The Ubuntu 22.04 amd64 package retains browser controls and separate OpenCV video windows.
 
 Windows and Mac check for [new releases](GITHUB-UPDATES.md) on startup and every six hours while open. Choose **Updates** to check now, disable automatic downloads or [install from a file](INSTALL.md#offline-updates). The project Mac launcher blocks external IP. Open the installed Mac app for online checks. Linux uses manual DEB updates. Windows and Linux still require native validation. See [release checks](RELEASE.md).
 

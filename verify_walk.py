@@ -6,10 +6,10 @@ from benchmark_pairs import WINDOWS
 from benchmark_videos import FPS,verify_video
 
 
-def stream(clip,detect):
+def stream(clip,detect,overlap=False,window=None):
     import cv2 as cv
     import detector
-    start,stop,offset=WINDOWS[clip]
+    start,stop,offset=window or WINDOWS[clip]
     with ExitStack() as resources:
         caps=[]
         for suffix,skip in [('',start),('cor',start-offset)]:
@@ -25,7 +25,7 @@ def stream(clip,detect):
                 ok,image=cap.read()
                 assert ok
                 strong,_=detector.analyse(detect,image,cv.resize(image,(720,540)),
-                                          'standard',None,False,'steady')
+                                          'standard',None,overlap,'steady')
                 pair.append(strong)
             yield n/FPS,pair
 

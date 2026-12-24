@@ -21,7 +21,10 @@ def series(db, location, period, fleet, now=None, page=0, spot=None):
         edges=[current+step*(k+1-n*(1+page)) for k in range(n+1)]
     buckets=[[int(t),0,0] for t in edges[:-1]]
     args=(location,edges[0],edges[-1])
-    if fleet and spot is not None and spot<0:
+    if fleet and spot==1:
+        query='SELECT stamp,entered,departed FROM booth_minutes WHERE stamp>=? AND stamp<?'
+        args=(edges[0],edges[-1])
+    elif fleet and spot is not None and spot<0:
         query='SELECT stamp,entered,departed FROM shared_minutes WHERE area=? AND stamp>=? AND stamp<?'
         args=(-spot,edges[0],edges[-1])
     elif spot is not None:

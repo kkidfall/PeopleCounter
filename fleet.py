@@ -10,6 +10,7 @@ from workers import check_source, run_feed
 from floor import Floor
 from agreement import Agreement
 from alignment import Alignment
+from booth import Booth
 from operating import Weekly
 from quality import Quality,check
 from tracking import MODES
@@ -114,6 +115,7 @@ class Fleet:
         self.schedule=Weekly(self,True)
         self.quality=Quality(self,True)
         self.alignment=Alignment(self)
+        self.booth=Booth(self)
         self.db.commit()
 
     def add_camera(self,name,camera):
@@ -267,6 +269,7 @@ class Fleet:
 
     def _finish(self,i,result):
         job=self.running.pop(i)
+        self.booth.finish(i)
         self.alignment.finish(i)
         if self.display:
             self.display.push(i,job['id'],b'')
@@ -351,6 +354,9 @@ class Fleet:
                         if msg[0] in ('size','marks','features','probe','step','projected'):
                             self.alignment.message(i,*msg)
                             continue
+                        if msg[0]=='booth-events':
+                            self.booth.receive(i,*msg[1:])
+                            continue
                         if msg[0]=='spots':
                             self.spots.record(i,job['id'],msg[1])
                             job['drawing']=msg[2]
@@ -368,6 +374,7 @@ class Fleet:
                     elif now-(job['last'] or job['start'])>25:
                         self._finish(i,'Failed: timeout')
 
+            self.booth.advance()
             if self.alignment.walk:
                 self.alignment.check_walk()
             self.association.advance(self.clock())
@@ -436,7 +443,8 @@ class Fleet:
                 spots=self.spots.state(location,active['id'] if active else None,rows)
                 spots['locked']=self.alignment.locked(location)
                 spots['drawing']=self.running[location]['drawing'] if active else None
-            return dict(openings=self.spots.opening_totals(locations) if self.edit and not self.simulated else None,
+            return dict(booth=self.booth.state(locations) if self.edit and not self.simulated else None,
+                        openings=self.spots.opening_totals(locations) if self.edit and not self.simulated else None,
                         agreement=booths,alignment=self.alignment.state(),mode='simulation' if self.simulated else 'feeds',locations=locations,spots=spots,
                         routes=[r.copy() for r in self.association.stats],
                         dropped=self.association.dropped,active=active,history=rows[:20],more=len(rows)>20)

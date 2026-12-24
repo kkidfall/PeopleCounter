@@ -124,7 +124,7 @@ class Spots:
         cv = p.cv
         for key,(_,c) in self.items.items():
             c.update_boxes(boxes,weak,p.tracker,c.booth_inset(p.tracker) if p.booth else 0)
-            if not p.marking and not p.shared:
+            if not p.marking and not p.show_shared:
                 ink=COLORS[(key-2)%len(COLORS)]
                 if isinstance(c.zone,Gate):
                     draw_gate(cv,view,c.zone,ink,p.glyphs)
@@ -133,7 +133,7 @@ class Spots:
                         cv.line(view,a,b,ink,2)
         for j,(_,c) in enumerate(p.shared):
             c.update_boxes(boxes,weak,p.tracker,c.booth_inset(p.tracker))
-            if p.marking:
+            if p.marking or not p.show_shared:
                 continue
             for a,b in c.zone.edges:
                 cv.line(view,a,b,PRIMARY_COLOR if j==0 else COLORS[j-1],2)
@@ -145,7 +145,7 @@ class Spots:
                        for key,(name,c) in self.items.items())
         if p.marking:
             return [dict(glyphs=p.glyphs,hint=p.message)] if p.web_labels else []
-        if p.shared:
+        if p.show_shared:
             entries=[(name,c.zone,c.entered,c.left,PRIMARY_COLOR if j==0 else COLORS[j-1])
                      for j,(name,c) in enumerate(p.shared)]
         # Stable between crossings. Recompute only for changes that affect layout.
@@ -176,7 +176,7 @@ class Spots:
             x,y,w,h=item['rect']
             a,b=item['point']
             cv.line(view,(a,b),(max(x,min(a,x+w)),max(y,min(b,y+h))),item['color'][::-1],2,cv.LINE_AA)
-        for key,item in zip(range(1,len(labels)+1) if self.panel.shared else (1,*self.items),labels):
+        for key,item in zip(range(1,len(labels)+1) if self.panel.show_shared else (1,*self.items),labels):
             x,y,w,h=item['rect']
             color=item['color'][::-1]
             cv.rectangle(view,(x,y),(x+w,y+h),(34,27,14),-1)

@@ -67,6 +67,9 @@ test('the manual guide requests the same physical point in the other camera',()=
   vm.runInContext(src.slice(src.indexOf('function floorGuide('),src.indexOf('function alignmentView(')),ctx);
   assert.match(ctx.floorGuide({method:'points',counts:[5,4]}),/point 5 in the second preview/);
   assert.match(ctx.floorGuide({method:'walk',counts:[0,0],walking:true}),/wide loop/);
+  assert.match(ctx.floorGuide({method:'landmarks',counts:[1,2]}),/point 2 in the primary/);
+  assert.match(ctx.floorGuide({method:'landmarks',counts:[3,3],fit:{matches:3}}),/Approximate/);
+  assert.match(ctx.floorGuide({method:'landmarks',counts:[5,5],fit:{matches:5,error:2}}),/test the mapping/);
   assert.match(ctx.floorGuide({counts:[1,0]}),/A in the second/);
   assert.match(ctx.floorGuide({counts:[2,4]}),/C in the primary/);
   assert.match(ctx.floorGuide({counts:[4,4],automatic:true,fit:{matches:30,error:1}}),/floor detail/);
@@ -84,7 +87,7 @@ test('three live cameras can select a second overlap with its own method and ses
   submit('pointsPair');
   assert.deepEqual(JSON.parse(JSON.stringify(calls)),[
     {action:'begin',data:{ids:[1,2],runs:[101,102],method:'walk'}},
-    {action:'begin',data:{ids:[2,3],runs:[102,103],method:'points'}}
+    {action:'begin',data:{ids:[2,3],runs:[102,103],method:'landmarks'}}
   ]);
   el('viewB').value='1';
   el('viewB').onchange();

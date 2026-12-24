@@ -278,3 +278,26 @@ body.monitor #deviceList{margin:5px 0}
 .corners span.current{outline:2px solid #95f5df;outline-offset:3px;border-radius:2px}
 @media(max-width:740px){.alignOptions{grid-template-columns:1fr}}
 #quickAlign{color:#244ac7}
+
+#boothTotal{margin-bottom:16px;background:white;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:16px 20px}
+#boothTotal h2 span{margin-left:6px;font-size:13px;color:var(--sub);font-weight:500}
+#boothTotal p,#boothDetail,#boothSetup small{font-size:13px;color:var(--sub)}
+#boothHealth{margin-top:3px}#boothHealth.warn,#boothMessage:not(:empty){color:#a74421}
+#boothDetail:not(:empty){margin-top:9px;border-top:1px solid var(--line);padding-top:8px}
+.boothNumbers{display:flex;gap:26px;align-items:center;color:var(--sub);font-size:14px}
+.boothNumbers div{display:flex;align-items:center;gap:10px}
+.boothNumbers strong{font-size:29px;line-height:1.2;letter-spacing:-.8px;font-variant-numeric:tabular-nums;color:var(--blue)}
+#boothOut{color:var(--mint)}
+#boothSetup{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+#boothForm{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:10px 24px}
+#boothForm fieldset{grid-row:span 2;min-width:0;margin:0;padding:0;border:0}
+#boothForm legend,#boothForm>label:first-of-type{font-size:14px;font-weight:600;color:var(--ink)}
+#boothChoices label,.boothConfirm{display:flex;align-items:center;gap:10px;margin:7px 0;cursor:pointer}
+#boothForm input{accent-color:var(--blue);flex:none;width:16px;height:16px;margin:0}
+#boothSetup small{display:block;margin-top:8px}#boothMessage:not(:empty){margin:10px 0}
+.corners.matches{border:0;background:none;display:flex;gap:6px;align-items:center;width:auto;height:auto;padding:0}
+.corners.matches span{border-radius:50%;background:#edf1fc;color:#56657c;display:grid;place-items:center;width:30px;height:30px}
+.corners.matches .matched{background:#d8f5ec;color:#006653}
+.corners.matches span.current{outline:2px solid var(--blue);outline-offset:1px}
+#pointPlan button{margin-top:12px}
+@media(max-width:760px){#boothForm{grid-template-columns:1fr}.boothNumbers{gap:15px}}

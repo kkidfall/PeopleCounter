@@ -1,8 +1,35 @@
-# Desktop test builds 0.6.7
+# Desktop test builds 0.6.8
 
 [Install and use](INSTALL.md) · [Runtime sources and hashes](desktop/runtimes.json) · [Original license review](SOURCES.md)
 
 The three test packages were assembled locally on macOS. Downloads are public. The counter runs locally. Production signing and notarization are outstanding. No credentials were created. The earlier PyInstaller script remains an alternate native one-folder experiment. All builds embed Python and OpenCV. The Mac launcher uses AppKit and a nonpersistent WebKit dashboard. Windows uses a sandboxed Electron renderer. Linux uses the system browser and local OpenCV windows. The managed Python environment is unchanged.
+
+## Combined booth counts and independent matches in 0.6.8
+
+[Downloads](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.8) · [Checksums](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.8/SHA256SUMS) · [Setup](INSTALL.md#three-cameras-at-different-angles)
+
+**Match 3–5 points** registers arbitrary corresponding floor details. Three points yield an approximate affine map. Four or five estimate perspective. No lines join the landmarks. Saving a match leaves the counting geometry independent. Mark the visible exterior using opening lines in each camera. When every view covers the entire booth, matching primary areas can also be used.
+
+**Booth total** combines new crossings from two or three selected profiles on the same computer. Each camera enters a group at most once. The app uses a direct floor map or a two-link path, snaps observed positions to the counted edge, then matches within 0.8 seconds in the same direction. Assignment favors the closest compatible events, starting in the view with the most observations. Each member must agree with all others. The direct tolerance is 5% of each preview diagonal. A perspective check can accept a common location with small joint projection error when one view magnifies the other's position error. These matches and competing assignments are flagged uncertain. Observations more than 1.2 seconds late or over the 128-item pending limit are skipped. Only geometry, settings and aggregates persist. The estimate can include duplicates or merge different people. Incorrectly drawn edges, incomplete views, delayed frames and camera moves can invalidate it. Today's total includes prior enabled sessions on the same local day.
+
+### Offline verification
+
+**Three concurrent file workers** ran real CPU inference on a moving crop of the existing public standing-person photo. Four scattered points matched views 1 and 2. Five different points linked 2 and 3. There was no direct 1 + 3 map. One scripted entry and exit produced **3 in / 3 out raw → 1 in / 1 out combined**, with four redundant observations merged. Both calibrations and the estimate persisted. This is a controlled test of translated images. It provides no physical three-camera accuracy measurement.
+
+**Two real angles** used the earlier [CAVIAR registrations](benchmark/PAIRS.md), Steady tracker, standard preview, overlap pass, original offsets and the existing [visual annotations](benchmark/booth.csv) and [additional windows](benchmark/crowds.csv). These are assistant visual estimates without independent human review. Each window starts with a fresh tracker. One-to-one matches require the same direction within 20 frames (0.8 s). The comparison baseline simply adds the individual primary counts. The older guarded pair method counts a separately calibrated patch and is evaluated [elsewhere](benchmark/GUARDED.md).
+
+| Windows | Visual IN / OUT | Raw sum | Booth total | Timed matches | Extra | Missed |
+|---|---|---|---|---|---|---|
+| Three development windows | 12 / 12 | 16 / 14 | 12 / 12 | 23 / 24 | 1 | 1 |
+| Six more windows from five recordings | 16 / 16 | 20 / 21 | 15 / 15 | 28 / 32 | 2 | 4 |
+| All nine | 28 / 28 | 36 / 35 | 27 / 27 | 51 / 56 | 3 | 5 |
+
+Across the nine windows, 17 observations merged and 15 groups were flagged uncertain. The initial symmetric distance check alone produced 14 in / 14 out on the three development windows. The joint projection check was developed using those three. The six additional windows used the resulting rules without further tuning. The reference and raw totals do not establish event-level accuracy. See the [per-window figures, flags and timestamps](benchmark/booth-total-results.txt). The original videos are elevated corridor views. Neither the booth layout nor camera coverage at a show was reproduced.
+
+Use `python verify_booth.py` for the controlled three-worker test and `python verify_booth_pairs.py` with existing verified originals for the paired replay. External IP was blocked and telemetry declined during inference. No cameras were opened and no extra models or dependencies were installed.
+
+- 220 Python and 35 JavaScript tests passed. The staged Windows dashboard ran in a WebKit harness with three simulated previews and scripted point clicks. It verified two independent registrations and enabled combined counting. Native Windows and Linux installation and real camera testing remain outstanding.
+- Package audits checked 2,082 Windows staging files and the NSIS header, all Debian members and 2,604 Mac files. The update test staged and verified the new Windows and Mac files locally. A disposable 0.6.7 Mac copy upgraded successfully, retained its backup and passed CPU inference. The bundled detector passed the photo control and the active demo blocked shutdown until stopped. The Mac app's outer ad hoc signature passed. The existing OpenVINO library still fails individual signature verification despite matching its package record. Production signing and notarization are outstanding.
 
 ## Multiple overlaps and guided walks in 0.6.7
 
@@ -109,14 +136,14 @@ Updates are [offline and user initiated](INSTALL.md#offline-updates). The Window
 
 ### Repeat the local checks
 
-Use the approved local Python and Node runtimes from the project root. Use a temporary project HOME and TMPDIR. Restrict external IP, allow only loopback and quit any running copy before the integration checks. The packaged update replacement check also requires the original local 0.6.6 ZIP and its checksum file.
+Use the approved local Python and Node runtimes from the project root. Use a temporary project HOME and TMPDIR. Restrict external IP, allow only loopback and quit any running copy before the integration checks. The packaged update replacement check also requires the original local 0.6.7 ZIP and its checksum file.
 
 ```sh
 .venv-mac-retry/bin/python -B -m unittest discover -s tests
 node --test tests/*.cjs
 node desktop/verify_pipe.cjs .venv-mac-retry/bin/python
 .venv-mac-retry/bin/python -B desktop/verify_releases.py
-bundle="dist/0.6.7/People Counter.app/Contents"
+bundle="dist/0.6.8/People Counter.app/Contents"
 .venv-mac-retry/bin/python -B desktop/verify_launch.py "$bundle/MacOS/PeopleCounter"
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_mac_update.py
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_update_stop.py

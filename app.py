@@ -124,7 +124,8 @@ class Panel:
         self.spots = Spots(self,spots)
         self.marking = None
         self.projections = {}
-        self.numbered = self.walking = False
+        self.numbered = self.walking = self.landmarks = False
+        self.booth_total = None
         self.motion = None
         self.assist = False
         self.automatic = False
@@ -149,8 +150,15 @@ class Panel:
         self.message = ('Overlapping boxes - choose again after separation' if len(hits)>1
                         else 'Following locally   C clear' if hits else '')
 
+    @property
+    def show_shared(self):
+        return bool(self.shared and not self.booth_total)
+
     def command(self, command):
         action,value = command
+        if action=='booth':
+            self.booth_total=value
+            return
         if action in ('project','unproject'):
             if action=='unproject':
                 self.projections.pop(value,None)
@@ -172,12 +180,13 @@ class Panel:
             if not self.marking:
                 self.message=''
             return
-        if action in ('mark','mark-assisted','find-overlap','walk','five'):
+        if action in ('mark','mark-assisted','find-overlap','walk','five','landmarks'):
             self.corners=self.new_name=self.start=None
             self.marking=value
             self.assist=action=='mark-assisted'
             self.automatic=action in ('find-overlap','walk')
-            self.numbered=action=='five'
+            self.landmarks=action=='landmarks'
+            self.numbered=self.landmarks or action=='five'
             self.walking=action=='walk'
             self.motion=None
             if self.walking:
@@ -196,7 +205,7 @@ class Panel:
             return
         if action=='dot':
             token,point=value
-            if self.automatic and token==self.marking:
+            if (self.automatic or self.landmarks) and token==self.marking:
                 self.dot=point
             return
         if action=='suggest':
@@ -207,8 +216,9 @@ class Panel:
         if action=='unmark':
             if not self.automatic and value==self.marking and self.marks:
                 self.marks.pop()
+                self.dot=None
             return
-        if (self.marking or self.shared) and action not in ('mouse','key','clear'):
+        if (self.marking or self.show_shared) and action not in ('mouse','key','clear'):
             return
         if action=='mouse':
             x,y,u,v = value
@@ -242,9 +252,10 @@ class Panel:
             self.edit({'save':13,'undo':8,'clear':99}[action])
 
     def edit(self,key):
-        if (self.marking or self.shared) and key not in (76,108,67,99):
+        if (self.marking or self.show_shared) and key not in (76,108,67,99):
             if self.marking and not self.automatic and key in (8,127) and self.marks:
                 self.marks.pop()
+                self.dot=None
             return
         if key in (76,108):
             self.labels_visible = not self.labels_visible
@@ -315,7 +326,7 @@ class Panel:
         y -= HEADER
         point = max(0, min(self.width-1, x)), max(0, min(self.height-1, y))
         if self.marking:
-            if self.automatic and self.marks and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height:
+            if (self.automatic or self.landmarks and len(self.marks)==5) and self.marks and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height:
                 self.probe=point
             if (not self.automatic and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height and 0<=x<self.width
                     and len(self.marks)<(5 if self.numbered else 4)):
@@ -336,7 +347,7 @@ class Panel:
                 l, t, r, b = self.rectangle()
                 if max(r-l,b-t)<=5:
                     self.select(*point)
-                elif self.shared:
+                elif self.show_shared:
                     self.message="Shared plan active"
                 elif self.floor:
                     self.message='Calibrated area locked. Edit boundary_cm in your feed file.'
@@ -382,17 +393,22 @@ class Panel:
             if self.numbered:
                 self.message=(f'Click floor point {len(self.marks)+1}' if len(self.marks)<4 else
                               'Click point 5 inside the outline' if len(self.marks)==4 else 'Check point 5 in alignment')
+            if self.landmarks:
+                self.message=(f'Click matching point {len(self.marks)+1}   |   3 to 5 floor details' if len(self.marks)<3
+                              else f'{len(self.marks)} points   |   Save or add another' if len(self.marks)<5
+                              else 'Click another detail to check the mapping')
             if self.automatic:
                 self.message=('Click a floor detail inside A-D to compare' if self.marks else
                               'Walk a wide loop in both cameras' if self.motion else 'See alignment panel')
+            if self.automatic or self.landmarks:
                 if self.dot:
                     cv.circle(view,self.dot,11,(30,24,16),5,cv.LINE_AA)
                     cv.circle(view,self.dot,11,WHITE,2,cv.LINE_AA)
                     cv.circle(view,self.dot,4,(255,210,10),-1,cv.LINE_AA)
             for j,(x,y) in enumerate(self.marks):
-                if 0<j<4 or j==0 and len(self.marks)>=4:
+                if not self.landmarks and (0<j<4 or j==0 and len(self.marks)>=4):
                     cv.line(view,self.marks[(j-1)%4],(x,y),GOLD,2)
-                cv.circle(view,(x,y),6,MINT if j==4 else GOLD,-1)
+                cv.circle(view,(x,y),6,MINT if j==4 and not self.landmarks else GOLD,-1)
                 text=str(j+1) if self.numbered else 'ABCD'[j]
                 label=(max(4,min(x+6,self.width-24)),max(24,y-6))
                 if self.web_labels:
@@ -400,7 +416,7 @@ class Panel:
                 else:
                     for color,weight in [((15,25,30),5),(WHITE,2)]:
                         cv.putText(view,text,label,cv.FONT_HERSHEY_SIMPLEX,.72,color,weight,cv.LINE_AA)
-        elif self.shared:
+        elif self.show_shared:
             if not self.selected and not self.message:
                 self.message='Shared plan   |   Labels show this camera only'
         elif isinstance(z,Gate):
@@ -442,7 +458,7 @@ class Panel:
             cv.putText(screen, text, (x, y), cv.FONT_HERSHEY_SIMPLEX,
                        scale, color, 2 if scale > .7 else 1, cv.LINE_AA)
 
-        if self.shared:
+        if self.show_shared:
             c=self.shared[0][1]
         label(20, 39, f'Entering  {c.entered}', MINT, .92)
         label(320, 39, f'Leaving  {c.left}', GOLD, .92)

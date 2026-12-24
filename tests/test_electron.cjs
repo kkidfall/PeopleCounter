@@ -201,7 +201,7 @@ test('installed UI is read locally and checked before any navigation',async t=>{
   const payload={};
   const config=path.join(dir,'resources','app','package.json');
   for(const name of ['github_updates.py','app.py','entry.py','dashboard.py','monitor.py','workers.py','devices.py','windows_devices.py','fleet.py',
-    'alignment.py','auto_align.py','walk_align.py','web/index.html','web/panel.css','web/panel.js']){
+    'alignment.py','auto_align.py','walk_align.py','booth.py','web/index.html','web/panel.css','web/panel.js']){
     const file=['entry.py','github_updates.py'].includes(name)?'desktop/'+name:name;
     const bytes=fs.readFileSync(path.join(__dirname,'..',file));
     fs.writeFileSync(path.join(dir,'app',name),bytes);

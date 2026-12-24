@@ -9,7 +9,7 @@ import hashlib
 
 ROOT=Path(__file__).resolve().parents[1]
 dist=ROOT/'dist'
-release=dist/'0.6.7'
+release=dist/'0.6.8'
 name='PeopleCounter-macOS-arm64.zip'
 helper=release/'People Counter.app/Contents/Resources/app/mac_update.py'
 if not helper.is_file() or helper.read_bytes()!=(ROOT/'desktop/mac_update.py').read_bytes():
@@ -28,11 +28,11 @@ def launcher_hash(bundle):
 
 with tempfile.TemporaryDirectory(dir=ROOT/'build') as folder:
     folder=Path(folder)
-    old=dist/'0.6.6'/name
+    old=dist/'0.6.7'/name
     assert hashlib.sha256(old.read_bytes()).hexdigest()==Path(str(old)+'.sha256').read_text().split()[0]
     subprocess.run(['/usr/bin/ditto','-x','-k',old,folder],check=True)
     live=folder/update['BUNDLE']
-    assert version(live)=='0.6.6'
+    assert version(live)=='0.6.7'
     original=launcher_hash(live)
 
     def busy():
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(dir=ROOT/'build') as folder:
         raise AssertionError('Busy session did not block replacement')
     assert launcher_hash(live)==original and list(folder.iterdir())==[live]
     backup=update['install'](live,release/name,digest,lambda:None)
-    assert version(live)=='0.6.7' and version(backup)=='0.6.6'
+    assert version(live)=='0.6.8' and version(backup)=='0.6.7'
     assert launcher_hash(backup)==original and launcher_hash(live)==launcher_hash(release/live.name)
     subprocess.run(['/usr/bin/codesign','--verify',live],check=True)
     subprocess.run([live/update['LAUNCHER'],'--self-test'],check=True,timeout=90,cwd=folder)

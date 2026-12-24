@@ -137,9 +137,9 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                     except (AttributeError,cv.error,ValueError):
                         pipe.send(('features',sample_key,None))
                         sample=None
-                if panel.probe:
-                    pipe.send(('probe',panel.marking,panel.probe))
-                    panel.probe=None
+            if panel.probe:
+                pipe.send(('probe',panel.marking,panel.probe))
+                panel.probe=None
             stats=rate.observe(frame)
             if stats:
                 pipe.send(('quality',stats))
@@ -149,6 +149,12 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                 if marks!=marks_sent:
                     pipe.send(('marks',*marks))
                     marks_sent=marks
+            if panel.booth_total:
+                from booth import boundary_events
+                key,source=panel.booth_total
+                observed=boundary_events(panel,source)
+                if observed:
+                    pipe.send(('booth-events',key,now,observed))
             for gen,(secondary,areas,_) in panel.projections.items():
                 batch=[]
                 for _,c in areas:

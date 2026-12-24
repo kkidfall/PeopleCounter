@@ -163,6 +163,8 @@ class Actions:
                 spot = int(args.get('spot',['0'])[0])
                 choices = (data.get('spots') or {}).get('items',[])
                 shared={-p['area'] for p in data.get('agreement',[]) if p.get('area')}
+                if data.get('booth'):
+                    shared.add(1)
                 if spot not in shared and not any(item['id']==spot for item in choices):
                     spot=0
                 data['chartSpot']=spot

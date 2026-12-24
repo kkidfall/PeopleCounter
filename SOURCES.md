@@ -66,3 +66,7 @@ The optional markerless alignment uses SIFT features, reciprocal descriptor matc
 ## Walking and five-point alignment in 0.6.7
 
 The walk option reuses the packaged Intel detector and existing OpenCV and NumPy libraries. Each worker briefly compares box bottoms and heights. For up to 30 seconds the coordinator holds time-stamped positions in memory to fit and check a floor mapping. No face matching, persistent person identifiers, walking traces or camera images are added to the saved data. The five-point option checks the fifth location independently with the project's existing perspective transform. The saved plan contains only the two profile IDs, preview sizes, approved four-corner geometry, scale and areas. The offline test uses a moving crop of the existing public Oval Office photo. No new software or model is required.
+
+## Booth-wide matching in 0.6.8
+
+Independent landmarks use the existing OpenCV affine and perspective transforms and NumPy. The local booth total reuses this project's assignment algorithm. For a short interval, the coordinator receives crossing direction, time and coordinates over local worker pipes. It saves configuration, calibration and aggregate counts. It does not store these crossing positions or identify people. The three-worker test uses the same public standing-person control. Real paired checks use the previously credited CAVIAR material and local visual annotations. No model, dependency or production pin changed.

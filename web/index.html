@@ -45,6 +45,23 @@
 <div id="batch" hidden><button id="quickAlign" hidden aria-controls="alignTool">Align cameras</button><button id="refreshDevices"><svg><use href="#sync"/></svg>Refresh</button>
 <button id="stopGroup" hidden>Stop all</button>
 <button id="startGroup" class="action" disabled><svg><use href="#go"/></svg><span>Start selected</span></button></div></section>
+<section id="boothTotal" aria-label="Combined booth total" hidden>
+<div class="row"><div class="boothIntro"><h2>Booth total <span>Today</span></h2><p id="boothHealth"></p></div>
+<div class="boothNumbers"><div>Entering <strong id="boothIn">—</strong></div><div>Leaving <strong id="boothOut">—</strong></div></div>
+<div class="row"><button id="boothChart">History</button><button id="toggleBooth" aria-controls="boothSetup" aria-expanded="false">Set up total</button></div></div>
+<div id="boothDetail"></div>
+<div id="boothSetup" hidden>
+<form id="boothForm">
+<fieldset><legend>1 · Select two or three aligned cameras</legend><div id="boothChoices"></div></fieldset>
+<label>2 · Count crossings at<select id="boothSource"><option value="openings">Opening lines</option><option value="primary">Main areas</option></select></label>
+<p id="boundaryHelp"></p>
+<label class="boothConfirm"><input type="checkbox" id="boundariesReady" required>Each view uses the same outside boundary wherever it overlaps, with IN pointing into the booth.</label>
+<div class="row"><button type="button" id="matchCameras">Align cameras</button><button class="action" id="enableBooth">Start booth total</button></div>
+</form>
+<p id="boothMessage" role="status"></p>
+<div class="row" id="boothRunning" hidden><p>Individual counts keep running. Finish any drawings and pause here before changing camera links. Today’s total stays saved.</p><button id="pauseBooth">Pause booth total</button></div>
+<small>Counts visits, including repeat entries. Delays, inaccurate points and people close together can cause missed or duplicate crossings.</small>
+</div></section>
 <div aria-label="Live previews" id="screens" hidden></div>
 <div id="nativeEditors" hidden></div>
 <div id="standby" hidden><div><svg><use href="#vid"/></svg><h2 id="idleTitle">Camera preview</h2><p id="idleText">Start a camera to see the live view here.</p></div></div>
@@ -56,8 +73,8 @@
 </details></section>
 <section id="fleet" hidden><div class="row"><h2>Saved profiles</h2><span id="badge"></span></div>
 <div id="cards"></div>
-<div id="openingTotals" hidden><div class="row"><h2>Opening lines today</h2><strong id="openingNumbers"></strong></div>
-<div id="lineStatus"></div><small>Use one line per physical entrance. Includes earlier sessions today. Overlapping lines can count twice.</small></div></section>
+<div id="openingTotals" hidden><div class="row"><h2>Raw opening lines today</h2><strong id="openingNumbers"></strong></div>
+<div id="lineStatus"></div><small>This sum includes all cameras without matching. Use Booth total for overlapping views.</small></div></section>
 <section id="single" class="controls">
 <label id="chooseLocation">Location on this computer<select id="locations"></select></label>
 <details><summary id="newLocation">Add location</summary>
@@ -110,16 +127,16 @@
 <div id="pairTools" hidden>
 <div class="row"><label>Saved camera pairs<select id="pairList"></select></label>
 <button id="newPair">+ Add camera pair</button></div>
-<small>Pairs can share a camera and run together. Each pair has its own estimate. Totals may overlap.</small>
+<small>Match each pair separately. A shared camera can connect the other two. Use Booth total to combine their crossings.</small>
 </div>
 <p id="alignWarning" role="status"></p>
 <div id="choosePair">
 <p>Choose two cameras that share some floor. Use the clearest view as primary.</p>
 <form id="beginPair"><label>Primary camera<select id="viewA"></select></label><label>Second camera<select id="viewB"></select></label>
 <div class="alignOptions">
-<div><strong>Match five floor points</strong>
-<p>Mark the same four corners in both views. A fifth point inside checks the match. No measurements needed.</p>
-<button id="pointsPair" class="go">Match 5 points</button></div>
+<div><strong>Match individual floor details</strong>
+<p>Click 1 in both views, then 2, then 3. Spread them out in any order. Use 4 or 5 for different angles.</p>
+<button id="pointsPair" class="go">Match 3–5 points</button></div>
 <div><strong>Walk through the overlap</strong>
 <p>Have one person walk a wide loop through both views for up to 30 seconds. Keep feet visible and others clear.</p>
 <button id="walkPair">Start walk</button></div>
@@ -138,12 +155,12 @@
 <div id="progress"><div><span id="countA"></span><button id="backA">Undo</button></div>
 <div><span id="countB"></span><button id="backB">Undo</button></div></div></div>
 <form id="dimensions">
-<label id="confirmOverlap" hidden><input type="checkbox" id="floorVerified"> Both outlines match the same floor area</label>
+<label id="confirmOverlap" hidden><input type="checkbox" id="floorVerified"> <span id="verifyText">Both outlines match the same floor area</span></label>
 <label id="widthLabel">A to B · width in cm<input id="width" type="number" min="50" max="10000" required placeholder="300"></label>
 <label id="depthLabel">B to C · depth in cm<input id="depth" type="number" min="50" max="10000" required placeholder="300"></label>
 <button type="button" id="inspectPair" hidden>Compare previews</button>
 <button type="button" id="finishWalk" hidden>Finish walk</button>
-<button type="button" id="switchPoints" hidden>Match 5 points</button>
+<button type="button" id="switchPoints" hidden>Match 3–5 points</button>
 <button type="button" id="switchWalk" hidden>Start walk</button>
 <button type="button" id="retryScan" hidden>Scan again</button>
 <button type="button" id="switchManual" hidden>Mark manually</button>
@@ -151,12 +168,15 @@
 </div>
 <div id="planPair" hidden>
 <div class="row"><p id="planInfo"></p><button id="unlink">Unlink this pair</button></div>
+<div id="pointPlan" hidden><p>These matching details link the two views. Set your counting boundaries separately on each camera.</p>
+<button type="button" id="goBooth">Set up booth total</button></div>
+<div id="areaPlan"><button type="button" id="reusePoints">Use alignment as point matches</button>
 <p>Click three or more corners on the floor plan to draw a shared spot. Both views use the same outline. Verify the projection on both previews.</p>
 <div class="planGrid"><div class="map"><svg id="floorPlan" role="img" aria-label="Shared booth floor plan"></svg>
 <div class="row"><span id="cornerCount"></span><button id="undoPlan">Undo corner</button><button id="resetPlan">Clear drawing</button></div></div>
 <div><div id="planList"></div>
 <form id="areaForm"><label>Shared spot name<input id="areaName" required maxlength="32" placeholder="Product table"></label><button id="savePlan" class="go">Add to both views</button></form></div></div>
-<p>Changing this plan saves the current shared totals and starts a new shared session. Individual camera totals continue separately. Unlink and realign if either camera moves.</p>
+<p>Changing this plan saves the current shared totals and starts a new shared session. Individual camera totals continue separately. Unlink and realign if either camera moves.</p></div>
 </div></section>
 <section id="hoursTool" hidden>
 <div class="row"><h2 id="hoursTitle">Weekly schedule</h2><span id="localClock"></span></div>
@@ -183,7 +203,7 @@
 <label>From · optional<input type="date" id="rangeStart"></label><label>Through · optional<input type="date" id="rangeEnd"></label>
 <button class="go">Prepare report</button>
 </form>
-<p>Session reports use the start date and include shared estimates. Interval reports include recorded crossings for cameras, spots and shared floor plans. Overlapping spots and shared estimates must be read separately.</p>
+<p>Choose All in this mode to include booth_total rows. Session reports use the start date and include shared estimates. Interval reports include recorded crossings for cameras, spots and shared floor plans. Overlapping spots and shared estimates must be read separately.</p>
 <div id="prepared" hidden><div class="row"><span id="rowCount"></span><nav><button id="download">Save file</button> <button id="clipboard">Copy report</button></nav></div>
 <textarea readonly id="reportText" aria-label="Report preview" rows="5"></textarea></div>
 <p id="reportStatus" role="status"></p>

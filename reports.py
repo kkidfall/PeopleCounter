@@ -107,6 +107,21 @@ def report(s,multi,msg,demo_only=False):
                     add('shared_estimate',loc,-key,labels[key],'',start,end,*counts,other=others[key])
                 else:
                     add(prefix+('camera' if key==1 else 'opening' if key in openings else 'spot'),loc,key,labels[key],'',start,end,*counts)
+        if multi and not i and not s.simulated:
+            names[0]='Whole booth'
+            if period:
+                buckets={}
+                for row in db.execute('SELECT stamp,entered,departed FROM booth_minutes WHERE stamp>=? AND stamp<?',(a,b)):
+                    include(0,*row)
+                for (_,start),counts in sorted(buckets.items()):
+                    end=midnight(datetime.fromtimestamp(start).date()+timedelta(days=1)) if period==1440 else start+period*60
+                    add('booth_total',0,'','Booth total','',start,end,*counts,'estimate')
+            else:
+                for row in db.execute('''SELECT p.*,sum(entered) AS inc,sum(departed) AS leaves
+                    FROM booth_plans p LEFT JOIN booth_minutes m ON p.id=m.plan
+                    WHERE p.started>=? AND p.started<? GROUP BY p.id ORDER BY p.id''',(a,b)):
+                    add('booth_total',0,'',row['source']+' '+row['ids'],row['id'],row['started'],row['ended'],
+                        row['inc'] or 0,row['leaves'] or 0,'estimate')
         if multi and not period:
             active={p.key:p for p in s.pairs+s.alignment.pairs if p.key}
             for r in db.execute('''SELECT c.*,a.area FROM comparisons c LEFT JOIN shared_sessions a

@@ -24,11 +24,13 @@ Add `--edit` for local OpenCV windows on the machine doing inference. Each windo
 
 Omit zone for a default centered rectangle. Configured coordinates refer to the aspect-preserving preview fitted within 960 × 540. The array starts with actual preview width and height. For a rectangle append left, top, right, bottom, margin. For a polygon append "polygon", an array of [x,y] corners and the margin. The six-pixel default band on both sides of an edge is neutral. Two stable detections establish or change sides. A saved boundary overrides initial configuration. Set reset_zone to true for one launch to replace it after a resolution or placement change, then remove the flag.
 
-## Three or more angles in the desktop app
+## One total from two or three cameras
 
-Start the cameras, pick two live profiles in **Align cameras** and map the floor visible to both. **Match 5 points** uses four corners around the patch plus one independent check inside. For **Start walk**, have one person trace a wide loop with their feet visible to both cameras. Verify a proposed map by clicking several floor details and checking both views. An automatic match can be wrong. No printed targets are required.
+Start the cameras and choose **Align cameras → Match 3–5 points**. Each number represents the same floor detail across two previews. Pick any order, spread the details out, and use four or five for different angles. Save 1 + 2, then **+ Add camera pair** for 2 + 3. The two sets of points may be in different places. A direct pair takes precedence over a mapping through the middle view. Recheck after a move, device swap, zoom or resolution change.
 
-Save, then choose **Shared floor plan → + Add camera pair**. For example, use 1 + 2 across the front and 2 + 3 on the side. A camera may participate in both plans. Each pair gets its own geometry, areas, sessions and estimates. They run concurrently and resume when both profiles are running again. Select the middle profile to see both shared estimates. Never add adjacent pair estimates to infer unique visitors. If a crossing is visible in all three images, choose one pair to report that crossing.
+Use **+ Add spot → Opening line** in each camera to define visible portions of the booth perimeter. Use one line per segment per camera. For partial overlap, match the same physical outside edge and inward direction in every view that sees it. Choose **Set up total**, select two or three connected views, and choose **Opening lines**. If all cameras see the entire booth, **Main areas** can use the same whole perimeter in each image. Avoid counting the inside seam between cameras. An existing shared area plan can be converted to matching points. This retires the shared counters and keeps the archived reports.
+
+The combined estimate uses one observation per camera per crossing. All members of a group must agree on time, direction and floor position. Results take about two seconds. When a camera stops the other selected feeds keep contributing with incomplete coverage. In **Export counts**, **All in this mode** includes separate booth_total rows. Raw counts, shared areas and the whole booth estimate are distinct measures. Adding them together double counts people. Visits can repeat. Blind spots and disputed matches can produce misses or duplicates.
 
 ## Two views of the same booth
 

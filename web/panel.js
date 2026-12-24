@@ -35,7 +35,7 @@ function spotsView(spots,native) {
   if(spots.drawing?.startsWith('Opening · ')) {
     el('instructions').textContent='Click each end of the line in the preview, then a point inside the booth. Check the IN arrow and save.';
   } else if(!spots.drawing) {
-    el('instructions').textContent='Name a spot. Use Add spot for a polygon or Opening line to count trips across one entrance. Assign each entrance to just one camera.';
+    el('instructions').textContent='Name a spot. Use Add spot for a polygon or Opening line to count trips across one entrance. Use Booth total to match overlapping cameras.';
   }
   if(spots.locked) el('instructions').textContent='Shared plan in use';
   const version=JSON.stringify([locationId,active?.id,canEdit,spots]);
@@ -163,11 +163,79 @@ function select(id) {
   offset=0;
   refresh();
 }
+function setupTotal(open){
+  el('boothSetup').hidden=!open;
+  el('toggleBooth').setAttribute('aria-expanded',String(open));
+}
+function boundaryHelp(){
+  el('boundaryHelp').textContent=el('boothSource').value==='openings'?
+    'For partial views, use + Add spot → Opening line below each camera. Trace only the visible outside edges. All its opening lines count.':
+    'Use Set main area in each preview. Match the entire booth perimeter in every view. For partial coverage, use opening lines to avoid counting internal edges.';
+  el('boundariesReady').checked=false;
+}
+function boothView(data){
+  const b=data.booth;
+  el('boothTotal').hidden=!b;
+  if(!b)return;
+  const ready=b.enabled&&b.live.length===b.ids.length&&!b.warning;
+  el('boothHealth').classList.toggle('warn',!!b.warning);
+  el('boothHealth').textContent=b.enabled?
+    (ready?'Counting':'Partial coverage')+' · '+b.live.length+' of '+b.ids.length+' cameras · '+
+      (b.source==='primary'?'Main areas':'Opening lines')+(b.warning?' · '+b.warning:''):
+    (b.entered||b.departed?'Paused · Today’s counts are saved':'Combine overlapping cameras into one estimate');
+  el('boothIn').textContent=b.enabled||b.entered||b.departed?b.entered:'—';
+  el('boothOut').textContent=b.enabled||b.entered||b.departed?b.departed:'—';
+  el('boothDetail').textContent=b.enabled||b.merged||b.uncertain?
+    [b.merged+' likely duplicates merged',b.uncertain+' uncertain groups',b.pending+' pending',b.skipped+' skipped',
+     ...(b.approximate?['3-point alignment is approximate']:[])].join(' · '):'';
+  el('toggleBooth').textContent=b.enabled?'Manage total':'Set up total';
+  el('boothForm').hidden=b.enabled;
+  el('pauseBooth').disabled=data.locations.some(p=>b.ids.includes(p.id)&&p.drawing);
+  el('boothRunning').hidden=!b.enabled;
+  const choices=el('boothChoices');
+  const live=(data.alignment?.choices||[]).map(i=>data.locations.find(p=>p.id===i));
+  const connected=new Set((data.alignment?.plans||[]).flatMap(p=>p.ids));
+  const key=JSON.stringify(live.map(p=>[cameraLabel(p),p.id,p.run,connected.has(p.id)]));
+  if(choices.dataset.key!==key){
+    el('boothMessage').textContent='';
+    choices.dataset.key=key;
+    choices.replaceChildren();
+    el('boundariesReady').checked=false;
+    for(const p of live){
+      const label=document.createElement('label');
+      const check=document.createElement('input');
+      check.type='checkbox';check.value=p.id;check.dataset.run=p.run;
+      check.checked=connected.has(p.id)&&connected.size<=3;
+      label.append(check,cameraLabel(p));choices.append(label);
+    }
+    if(live.length<2)choices.append('Start at least two cameras and finish any open drawings.');
+  }
+  el('enableBooth').disabled=live.length<2||!!data.alignment?.draft;
+  el('matchCameras').disabled=live.length<2;
+}
+el('toggleBooth').onclick=()=>setupTotal(el('boothSetup').hidden);
+el('goBooth').onclick=()=>{setupTotal(true);el('boothTotal').scrollIntoView({block:'center'});};
+el('matchCameras').onclick=()=>showAlignment();
+el('boothChoices').onchange=()=>{el('boundariesReady').checked=false;};
+el('boothSource').onchange=boundaryHelp;
+boundaryHelp();
+el('boothForm').onsubmit=e=>{
+  e.preventDefault();
+  const inputs=[...el('boothChoices').querySelectorAll('input:checked')];
+  align('booth-start',{ids:inputs.map(x=>Number(x.value)),runs:inputs.map(x=>Number(x.dataset.run)),
+    source:el('boothSource').value,confirmed:el('boundariesReady').checked});
+};
+el('pauseBooth').onclick=()=>align('booth-stop');
+el('boothChart').onclick=()=>{
+  el('chartSpot').value='1';page=0;refresh();
+  el('trend').scrollIntoView({block:'center'});
+};
+
 function fleetView(data,profile) {
   const demo=data.mode==='simulation';
   el('badge').textContent=data.devicePicker?'SAVED SETTINGS · SEPARATE FROM DEVICE LIST':demo?'DEMO · SIMULATED STATIONS':'LOCAL INPUTS';
   const totals=data.openings;
-  el('openingTotals').hidden=!totals;
+  el('openingTotals').hidden=!totals||!!data.booth?.enabled;
   if(totals) {
     el('openingNumbers').textContent=totals.entered+' in · '+totals.departed+' out';
     const live=totals.lines && totals.running===totals.lines;
@@ -299,6 +367,7 @@ async function refresh() {
     active=here?data.active:null;
     const other=data.active && !here;
     el('fleet').hidden=!data.mode;
+    boothView(data);
     el('desktop').hidden=!data.desktop;
     el('switch').hidden=!data.boothSwitch;
     el('switch').textContent=booths?'Single camera & demo':'Booth cameras';
@@ -328,11 +397,12 @@ async function refresh() {
     spotsView(data.spots,data.native);
     const areas=[...(data.spots?.items || []),...(data.agreement || []).filter(p=>p.area)
       .map(p=>({id:-p.area,name:p.cameras.join(' + ')+' · '+p.name}))];
+    if(data.booth)areas.unshift({id:1,name:'Booth total · All selected cameras'});
     const graphMenu=el('chartSpot');
     graphMenu.hidden=!areas.length;
     const names=JSON.stringify(areas.map(s=>[s.id,s.name]));
     if(graphMenu.dataset.names!==names) {
-      graphMenu.replaceChildren(new Option('Primary area','0'),...areas.map(s=>new Option((s.id<0?'Shared · ':'#'+s.id+' ')+s.name,s.id)));
+      graphMenu.replaceChildren(new Option('Primary area','0'),...areas.map(s=>new Option((s.id===1?'':s.id<0?'Shared · ':'#'+s.id+' ')+s.name,s.id)));
       graphMenu.dataset.names=names;
     }
     graphMenu.value=String(data.chartSpot);
@@ -394,7 +464,7 @@ async function refresh() {
     toolsView(data,p);
     if(data.spots?.locked) {
       el('title').textContent=p.name+' · Individual primary';
-      el('hint').textContent='Individual totals continue separately. The shared floor plan controls both previews. Combined estimates appear below.';
+      el('hint').textContent=data.alignment?.draft?.method==='landmarks'?'Match numbers in the selected previews. Set counting boundaries separately.':'Individual totals continue separately. The shared floor plan controls both previews. Combined estimates appear below.';
     }
     el('prev').disabled=!offset;
     el('next').disabled=!data.more;
@@ -409,6 +479,7 @@ async function refresh() {
     if(request!==version) return;
     showSample(null);
     el('spotControl').hidden=true;
+    if(!el('boothTotal').hidden)el('boothHealth').textContent='Offline · Last known totals';
     el('connection').textContent='Station offline · Last known values';
     el('failure').hidden=false;
     el('failure').textContent='Cannot refresh the local counter. Retrying… '+error.message;
@@ -435,6 +506,9 @@ async function command(path,body) {
       if(device)body.device=device.key;
     }
     const result=await api(path,body);
+    if(path==='/alignment'&&body.action.startsWith('booth-')){
+      el('boothMessage').textContent='';el('boundariesReady').checked=false;setupTotal(false);
+    }
     if(path==='/start-selected'){
       if(result.id.started.length)locationId=result.id.started[0];
       el('error').textContent=result.id.errors.join(' · ');
@@ -453,7 +527,8 @@ async function command(path,body) {
     }
     offset=0;
   } catch(error) {
-    if(path==='/schedule' || path==='/alignment' || path==='/quality') toolError(error.message);
+    if(path==='/alignment'&&body.action.startsWith('booth-'))el('boothMessage').textContent=error.message;
+    else if(path==='/schedule' || path==='/alignment' || path==='/quality') toolError(error.message);
     else el('error').textContent=error.message;
   }
   finally { busy=false; refresh(); }
@@ -618,7 +693,7 @@ function chooseLivePair(a,locations){
     if(pair.some(p=>!p)||pair[0]===pair[1])return;
     if(used(...menus.map(m=>m.value)))return;
     const choice=e.submitter===el('scanPair')?{automatic:true}:e.submitter===el('walkPair')?{method:'walk'}:
-      e.submitter===el('pointsPair')?{method:'points'}:{assist:el('cornerAssist').checked};
+      e.submitter===el('pointsPair')?{method:'landmarks'}:{assist:el('cornerAssist').checked};
     align('begin',{ids:pair.map(p=>p.id),runs:pair.map(p=>p.run),...choice});
   };
 }
@@ -629,6 +704,18 @@ function showAlignment(){
 el('quickAlign').onclick=showAlignment;
 function floorGuide(draft){
   const [a,b]=draft.counts;
+  if(draft.method==='landmarks'){
+    if(draft.fit){
+      const count=draft.fit.matches;
+      return count+' points matched. '+(count===3?'Approximate alignment. Add one or two more for different camera angles.':
+        count===4?'Perspective alignment. Add a fifth point to check consistency.':
+        'Maximum fit error '+draft.fit.error+' px. Click a different detail in either preview to test the mapping.')+
+        ' Confirm each number refers to the same spot before saving.';
+    }
+    if(draft.issue)return 'Undo the incorrect mark and try again.';
+    return 'Click point '+(Math.min(a,b)+1)+(a===b?' in each preview. ':a<b?' in the primary preview. ':' in the second preview. ')+
+      'Match individual floor details anywhere in the overlap. The numbers pair the views. No outline is needed.';
+  }
   if(draft.method==='points'){
     const n=Math.min(a,b);
     if(n===5)return draft.fit?'Point 5 agrees within '+draft.fit.error+' preview pixels. Check the outlines before saving.':
@@ -639,7 +726,7 @@ function floorGuide(draft){
   }
   if(draft.method==='walk'){
     if(draft.walking)return 'One person should walk a wide loop and cross the middle. Keep feet visible in both views. Aim for at least 24 matched positions. Avoid straight lines and groups.';
-    if(!draft.fit)return 'Try a clearer walk or use Match 5 points. No alignment was saved.';
+    if(!draft.fit)return 'Try a clearer walk or use Match 3–5 points. No alignment was saved.';
     return draft.fit.matches+' supporting positions · '+draft.fit.tested+' test positions · '+draft.fit.error+
       ' px median test error. Click inside either outline to check the same point in both views before saving.';
   }
@@ -663,10 +750,10 @@ function alignmentView(a,locations) {
   el('alignButton').hidden=!a;
   el('quickAlign').hidden=!a||(!a.plan&&!a.draft&&!locations.some(p=>p.run));
   if(!a) return;
-  const modeTitle={walk:a.draft?.walking?'Walking path':'Review walk',points:'Match 5 points',features:'Review scan'};
-  el('alignButton').textContent=a.draft?(modeTitle[a.draft.method]||'Mark corners'):a.plan?'Shared floor plan':'Align cameras';
+  const modeTitle={landmarks:'Match points',walk:a.draft?.walking?'Walking path':'Review walk',points:'Match 5 points',features:'Review scan'};
+  el('alignButton').textContent=a.draft?(modeTitle[a.draft.method]||'Mark corners'):a.plan?.landmarks?'Camera pairs':a.plan?'Shared floor plan':'Align cameras';
   el('quickAlign').textContent=el('alignButton').textContent;
-  el('step').textContent=a.draft?(a.draft.automatic?'2 of 3 · Scan both views':'2 of 3 · Mark both views'):a.plan?'3 of 3 · Shared spots':'1 of 3 · Choose two views';
+  el('step').textContent=a.draft?(a.draft.automatic?'2 of 3 · Scan both views':'2 of 3 · Mark both views'):a.plan?.landmarks?'3 of 3 · Points saved':a.plan?'3 of 3 · Shared spots':'1 of 3 · Choose two views';
   el('alignWarning').textContent=a.warning;
   el('choosePair').hidden=!!(a.plan||a.draft);
   el('markPair').hidden=!a.draft;
@@ -686,9 +773,9 @@ function alignmentView(a,locations) {
   }
   list.value=String(a.selected||0);
   if(a.draft) {
-    const scan=a.draft.automatic,numbered=a.draft.method==='points',walking=a.draft.method==='walk';
+    const loose=a.draft.method==='landmarks',scan=a.draft.automatic,numbered=loose||a.draft.method==='points',walking=a.draft.method==='walk';
     const relative=scan||numbered,limit=numbered?5:4,letters=numbered?'12345':'ABCD';
-    if(numbered)el('step').textContent='2 of 3 · Match five points';
+    if(numbered)el('step').textContent='2 of 3 · Match 3–5 points';
     if(walking)el('step').textContent='2 of 3 · Walking path';
     if(changed){
       openTool('align');
@@ -702,37 +789,51 @@ function alignmentView(a,locations) {
     el('finishWalk').hidden=!a.draft.walking;
     el('inspectPair').hidden=!bridge||!relative||!a.draft.fit;
     el('confirmOverlap').hidden=!relative||!a.draft.fit;
-    if(!a.draft.fit)el('floorVerified').checked=false;
+    const fingerprint=JSON.stringify([a.revision,a.draft.counts]);
+    if(!a.draft.fit||el('floorVerified').dataset.check!==fingerprint)el('floorVerified').checked=false;
+    el('floorVerified').dataset.check=fingerprint;
+    el('verifyText').textContent=loose?'Each number matches the same floor detail in both views':'Both outlines match the same floor area';
     el('widthLabel').hidden=el('depthLabel').hidden=relative;
     el('width').disabled=el('depth').disabled=relative;
-    el('applyPair').textContent=relative?'Use shared overlap':'Save alignment';
+    el('applyPair').textContent=loose?'Save point matches':relative?'Use shared overlap':'Save alignment';
     el('pairGuide').textContent=floorGuide(a.draft);
     const next=scan?'':letters[Math.min(...a.draft.counts)];
     const diagram=document.querySelector('.corners');
-    if(diagram.dataset.mode!==letters){
-      diagram.dataset.mode=letters;
-      diagram.setAttribute('aria-label',numbered?'Points 1 to 4 around the outside and 5 inside':'Corners A to D');
-      diagram.replaceChildren(...(numbered?[0,1,3,2,4]:[0,1,3,2]).map(i=>{
+    diagram.classList.toggle('matches',loose);
+    if(diagram.dataset.mode!==(loose?'free':letters)){
+      diagram.dataset.mode=loose?'free':letters;
+      diagram.setAttribute('aria-label',loose?'Individual matching point numbers':numbered?'Points 1 to 4 around the outside and 5 inside':'Corners A to D');
+      diagram.replaceChildren(...(loose?[0,1,2,3,4]:numbered?[0,1,3,2,4]:[0,1,3,2]).map(i=>{
         const tag=document.createElement('span');tag.textContent=letters[i];
-        if(i===4)tag.className='middle';
+        if(!loose&&i===4)tag.className='middle';
         return tag;
       }));
     }
-    for(const letter of diagram.children)letter.classList.toggle('current',letter.textContent===next);
+    for(const letter of diagram.children){
+      letter.classList.toggle('current',letter.textContent===next);
+      letter.classList.toggle('matched',loose&&Number(letter.textContent)<=Math.min(...a.draft.counts));
+    }
     for(const [i,side] of ['A','B'].entries()) {
       const n=a.draft.counts[i];
-      el('count'+side).textContent=label(a.draft.ids[i])+' · '+(scan?a.draft.hints[i]:n+'/'+limit+(n<limit?' · Click '+letters[n]:' · Ready'));
+      el('count'+side).textContent=label(a.draft.ids[i])+' · '+(scan?a.draft.hints[i]:loose?n+' marked'+(n<3?' · Click '+(n+1):n<5?' · More optional':''):n+'/'+limit+(n<limit?' · Click '+letters[n]:' · Ready'));
       el('back'+side).hidden=scan;
       el('back'+side).disabled=!n;
     }
     const ready=a.draft.ids.every(id=>a.choices.includes(id));
     if(!ready)el('alignWarning').textContent='Both views must be live to save. Wait for the cameras or cancel.';
     else if(a.draft.issue)el('alignWarning').textContent=a.draft.issue;
-    const incomplete=!ready||!!a.draft.issue||a.draft.counts.some(n=>n!==limit);
+    const incomplete=!ready||!!a.draft.issue||(loose?!a.draft.fit:a.draft.counts.some(n=>n!==limit));
     const allow=()=>{el('applyPair').disabled=incomplete||(relative&&(!a.draft.fit||!el('floorVerified').checked));};
     el('floorVerified').onchange=allow;
     allow();
   } else if(a.plan) {
+    el('pointPlan').hidden=!a.plan.landmarks;
+    el('areaPlan').hidden=!!a.plan.landmarks;
+    if(a.plan.landmarks){
+      el('planInfo').textContent=a.plan.ids.map(label).join(' + ')+' · '+a.plan.fit.matches+' matches · '+a.plan.fit.model+
+        (a.plan.fit.matches===3?' (approximate)':'');
+      return;
+    }
     el('planInfo').textContent=a.plan.ids.map(label).join(' + ')+' · '+(a.plan.relative?'Shared overlap · Relative scale · ':a.plan.width+' × '+a.plan.depth+' cm · ')+
       (a.active?'Showing this camera’s counts on each preview. See shared estimates below.':'Start both cameras to project this plan.');
     if(changed) {
@@ -758,17 +859,21 @@ function alignmentView(a,locations) {
 }
 for(const [i,side] of ['A','B'].entries()) el('back'+side).onclick=()=>align('undo',{camera:wizard.draft.ids[i]});
 el('newPair').onclick=()=>align('choose',{key:0});
+el('reusePoints').onclick=()=>{
+  if(confirm('Keep this camera alignment as four matching points? This retires the shared area counters for this pair and unlocks the individual boundaries. Previous counts stay in history.'))
+    align('reuse',{confirmed:true});
+};
 el('pairList').onchange=e=>align('choose',{key:Number(e.target.value)});
 el('finishWalk').onclick=()=>align('finish-walk');
 el('switchWalk').onclick=()=>align('walk');
-el('switchPoints').onclick=()=>align('points');
+el('switchPoints').onclick=()=>align('landmarks');
 el('cancelPair').onclick=()=>align('cancel');
 el('inspectPair').onclick=()=>el('screens').scrollIntoView({block:'start'});
 el('switchManual').onclick=()=>align('manual');
 el('retryScan').onclick=()=>align('retry');
 el('dimensions').onsubmit=e=>{
   e.preventDefault();
-  align('apply',wizard.draft.automatic||wizard.draft.method==='points'?{confirmed:el('floorVerified').checked}:
+  align('apply',wizard.draft.method==='landmarks'?{confirmed:el('floorVerified').checked,count:wizard.draft.fit?.matches}:wizard.draft.automatic||wizard.draft.method==='points'?{confirmed:el('floorVerified').checked}:
     {width:Number(el('width').value),depth:Number(el('depth').value)});
 };
 el('unlink').onclick=()=>{
@@ -1240,7 +1345,8 @@ function previewEditor(slot,run,showName=false){
   const name=part(form,'input');
   name.maxLength=32;name.required=true;name.placeholder='Spot name';
   const go=part(form,'button','Draw spot','action');
-  form.onsubmit=e=>{e.preventDefault();if(name.value.trim())send('add',{name:name.value.trim()});};
+  const line=part(form,'button','Opening line');
+  form.onsubmit=e=>{e.preventDefault();if(name.value.trim())send(e.submitter===line?'opening':'add',{name:name.value.trim()});};
   const drafting=part(box,'div',null,'areaActions');
   const note=part(drafting,'span');
   note.setAttribute('role','status');
@@ -1266,7 +1372,7 @@ function previewEditor(slot,run,showName=false){
   function update(p,data){
     const a=data.alignment;
     const index=a?.draft?.ids.indexOf(slot)??-1;
-    const linked=a?.plans?.filter(pair=>pair.active&&pair.ids.includes(slot))||[];
+    const linked=a?.plans?.filter(pair=>!pair.landmarks&&pair.active&&pair.ids.includes(slot)&&!data.booth?.ids.includes(slot))||[];
     const shared=linked.length>0;
     const live=booths?p.editable:!!data.spots&&['Online','Counting'].includes(p.status);
     const drawing=booths?p.drawing:data.spots?.drawing;
@@ -1289,15 +1395,16 @@ function previewEditor(slot,run,showName=false){
     drafting.hidden=!enabled||!drawing;
     note.textContent=drawing==='Primary'?'Main area · Click 3+ corners':drawing?.startsWith('Opening · ')?
       drawing+' · Mark both ends and the inside':(drawing||'')+' · Click 3+ corners';
-    for(const b of [primary,add,go,save,cancel,undo])b.disabled=busy||!enabled;
+    for(const b of [primary,add,go,line,save,cancel,undo])b.disabled=busy||!enabled;
     plan.hidden=index<0&&!shared;
     if(index>=0){
       const n=a.draft.counts[index];
-      progress.textContent=a.draft.automatic?a.draft.hints[index]:a.draft.method==='points'?
+      progress.textContent=a.draft.method==='landmarks'?
+        n<3?'Click point '+(n+1):n<5?n+' points · Save or add '+(n+1):'5 points · Check projection':a.draft.automatic?a.draft.hints[index]:a.draft.method==='points'?
         n===5?'All five marked':n===4?'Point 5 · Inside outline':'Click floor point '+(n+1)+' of 5':
         n<4?'Floor marks · Click '+('ABCD'[n])+' ('+n+'/4)':'All 4 corners marked';
       back.hidden=a.draft.automatic;back.disabled=!n;
-      jump.textContent=a.draft.automatic||a.draft.method==='points'?'Review overlap':a.draft.counts.every(n=>n===4)?'Enter dimensions':'Alignment';
+      jump.textContent=a.draft.method==='landmarks'?'Review points':a.draft.automatic||a.draft.method==='points'?'Review overlap':a.draft.counts.every(n=>n===4)?'Enter dimensions':'Alignment';
     }else if(shared){
       progress.textContent='Active pairs · '+linked.map(x=>x.ids.join(' + ')).join(', ');
       back.hidden=true;jump.textContent='Manage shared spots';
