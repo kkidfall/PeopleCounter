@@ -119,7 +119,12 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
             boxes,weak=detector.analyse(detect,frame,view,settings['analysis'],region,active,tracker)
             if panel.automatic:
                 from auto_align import features,stable
-                if panel.marking!=sample_key or (sample and now-sample[0]>=.55):
+                if panel.motion:
+                    point=panel.motion.observe(now,boxes,dims)
+                    if now-panel.last_step>=.1:
+                        pipe.send(('step',panel.marking,(now,point)))
+                        panel.last_step=now
+                elif not panel.walking and (panel.marking!=sample_key or (sample and now-sample[0]>=.55)):
                     sample_key=panel.marking
                     try:
                         local=features(cv,view,[*boxes,*weak])
@@ -144,10 +149,9 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                 if marks!=marks_sent:
                     pipe.send(('marks',*marks))
                     marks_sent=marks
-            if panel.projection:
-                gen,secondary,_=panel.projection
+            for gen,(secondary,areas,_) in panel.projections.items():
                 batch=[]
-                for _,c in panel.shared:
+                for _,c in areas:
                     events=[(inside,x/dims[0],y/dims[1]) for inside,x,y in c.events]
                     batch.append((events,confirmations(c,now) if secondary else ()))
                 pipe.send(('projected',gen,now,batch))

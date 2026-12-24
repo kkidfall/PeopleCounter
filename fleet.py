@@ -348,7 +348,7 @@ class Fleet:
                             if self.display:
                                 self.display.push(i,job['id'],msg[1],msg[2])
                             continue
-                        if msg[0] in ('size','marks','features','probe','projected'):
+                        if msg[0] in ('size','marks','features','probe','step','projected'):
                             self.alignment.message(i,*msg)
                             continue
                         if msg[0]=='spots':
@@ -368,6 +368,8 @@ class Fleet:
                     elif now-(job['last'] or job['start'])>25:
                         self._finish(i,'Failed: timeout')
 
+            if self.alignment.walk:
+                self.alignment.check_walk()
             self.association.advance(self.clock())
             for pair in self.pairs+self.alignment.pairs:
                 if pair.key is None:

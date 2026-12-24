@@ -122,7 +122,10 @@ class Panel:
         self.new_name = None
         self.opening = False
         self.spots = Spots(self,spots)
-        self.marking = self.projection = None
+        self.marking = None
+        self.projections = {}
+        self.numbered = self.walking = False
+        self.motion = None
         self.assist = False
         self.automatic = False
         self.probe=self.dot=None
@@ -148,26 +151,48 @@ class Panel:
 
     def command(self, command):
         action,value = command
-        if action in ('mark','mark-assisted','find-overlap','project'):
-            self.corners=self.new_name=self.start=None
-            self.marking = value if action!='project' else None
-            self.assist = action=='mark-assisted'
-            self.automatic = action=='find-overlap'
-            self.probe=self.dot=None
-            self.message=''
-            self.features = []
-            self.projection = value if action=='project' else None
-            self.marks=[]
-            self.shared=[]
-            self.select(-1,-1)
-            if self.projection:
+        if action in ('project','unproject'):
+            if action=='unproject':
+                self.projections.pop(value,None)
+            else:
                 from floor import Floor
-                for name,spec in value[2]:
+                key,secondary,specs,ids=value
+                areas=[]
+                for name,spec in specs:
                     floor=Floor(spec)
                     floor.check_size((self.width,self.height))
                     c=configured_counter(floor.preview,True,True)
                     c.floor=floor
-                    self.shared.append((name,c))
+                    areas.append((name,c))
+                self.projections[key]=(secondary,areas,ids)
+            self.shared=[]
+            for _,areas,ids in self.projections.values():
+                prefix=f'{ids[0]}+{ids[1]} · ' if len(self.projections)>1 else ''
+                self.shared.extend((prefix+name,c) for name,c in areas)
+            if not self.marking:
+                self.message=''
+            return
+        if action in ('mark','mark-assisted','find-overlap','walk','five'):
+            self.corners=self.new_name=self.start=None
+            self.marking=value
+            self.assist=action=='mark-assisted'
+            self.automatic=action in ('find-overlap','walk')
+            self.numbered=action=='five'
+            self.walking=action=='walk'
+            self.motion=None
+            if self.walking:
+                from walk_align import Motion
+                self.motion=Motion()
+                self.last_step=-1
+            self.probe=self.dot=None
+            self.message=''
+            self.features=[]
+            self.marks=[]
+            self.select(-1,-1)
+            return
+        if action=='stop-walk':
+            if self.marking==value:
+                self.motion=None
             return
         if action=='dot':
             token,point=value
@@ -293,7 +318,7 @@ class Panel:
             if self.automatic and self.marks and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height:
                 self.probe=point
             if (not self.automatic and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height and 0<=x<self.width
-                    and len(self.marks)<4):
+                    and len(self.marks)<(5 if self.numbered else 4)):
                 self.marks.append(self.snap(point) if self.assist else point)
             return
         if self.corners is not None:
@@ -354,22 +379,27 @@ class Panel:
         if self.marking:
             self.message=('Click floor corner '+'ABCD'[len(self.marks)] if len(self.marks)<4
                           else 'A - D marked. Check the same order on both cameras.')
+            if self.numbered:
+                self.message=(f'Click floor point {len(self.marks)+1}' if len(self.marks)<4 else
+                              'Click point 5 inside the outline' if len(self.marks)==4 else 'Check point 5 in alignment')
             if self.automatic:
-                self.message='Click a floor detail inside A-D to compare' if self.marks else 'Find overlap   |   See alignment panel'
+                self.message=('Click a floor detail inside A-D to compare' if self.marks else
+                              'Walk a wide loop in both cameras' if self.motion else 'See alignment panel')
                 if self.dot:
                     cv.circle(view,self.dot,11,(30,24,16),5,cv.LINE_AA)
                     cv.circle(view,self.dot,11,WHITE,2,cv.LINE_AA)
                     cv.circle(view,self.dot,4,(255,210,10),-1,cv.LINE_AA)
             for j,(x,y) in enumerate(self.marks):
-                if j or len(self.marks)==4:
-                    cv.line(view,self.marks[j-1],(x,y),GOLD,2)
-                cv.circle(view,(x,y),6,GOLD,-1)
+                if 0<j<4 or j==0 and len(self.marks)>=4:
+                    cv.line(view,self.marks[(j-1)%4],(x,y),GOLD,2)
+                cv.circle(view,(x,y),6,MINT if j==4 else GOLD,-1)
+                text=str(j+1) if self.numbered else 'ABCD'[j]
                 label=(max(4,min(x+6,self.width-24)),max(24,y-6))
                 if self.web_labels:
-                    self.glyphs.append(('ABCD'[j],*label))
+                    self.glyphs.append((text,*label))
                 else:
                     for color,weight in [((15,25,30),5),(WHITE,2)]:
-                        cv.putText(view,'ABCD'[j],label,cv.FONT_HERSHEY_SIMPLEX,.72,color,weight,cv.LINE_AA)
+                        cv.putText(view,text,label,cv.FONT_HERSHEY_SIMPLEX,.72,color,weight,cv.LINE_AA)
         elif self.shared:
             if not self.selected and not self.message:
                 self.message='Shared plan   |   Labels show this camera only'

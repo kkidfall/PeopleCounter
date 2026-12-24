@@ -80,9 +80,16 @@ def suggest(first,second,sizes):
     count=int(good.sum())
     if count<14 or count<len(rows)*.55 or np.median(err[good])>1.6:
         raise ValueError(weak)
+    result=outline(src[good],dst[good],H,sizes)
+    return result,dict(matches=count,error=round(float(np.median(err[good])),2))
+
+
+def outline(a,b,H,sizes):
+    import cv2 as cv
+    import numpy as np
+    weak='The matched floor is too narrow or distorted. Mark a wider shared patch.'
     # Stay inside the support of the fit. Extrapolating to the image edges
     # would project unseen floor and can cross the perspective horizon.
-    a,b=src[good],dst[good]
     for cloud,(w,h) in zip((a,b),sizes):
         if cv.contourArea(cv.convexHull(cloud))<.045*w*h:
             raise ValueError('The matching patch is too small. Include more shared floor or mark it manually.')
@@ -100,7 +107,7 @@ def suggest(first,second,sizes):
     if not (np.all(z>0) or np.all(z<0)) or np.max(abs(z))>5*np.min(abs(z)):
         raise ValueError(weak)
     result=[]
-    for poly,cloud,(w,h) in zip((primary,warp(primary,H)),(a,b),sizes):
+    for poly,cloud,(w,h) in zip((primary,cv.perspectiveTransform(primary[None],H)[0]),(a,b),sizes):
         marks=[(round(float(x)),round(float(y))) for x,y in poly]
         if (check_marks(marks) or cv.contourArea(poly)<.03*w*h or
                 any(not (6<=x<w-6 and 6<=y<h-6) for x,y in marks)):
@@ -109,4 +116,4 @@ def suggest(first,second,sizes):
         if any(np.count_nonzero(np.linalg.norm(cloud-p,axis=1)<.18*max(w,h))<2 for p in poly):
             raise ValueError(weak)
         result.append(marks)
-    return result,dict(matches=count,error=round(float(np.median(err[good])),2))
+    return result

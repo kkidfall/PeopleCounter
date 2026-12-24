@@ -1,8 +1,33 @@
-# Desktop test builds 0.6.6
+# Desktop test builds 0.6.7
 
 [Install and use](INSTALL.md) · [Runtime sources and hashes](desktop/runtimes.json) · [Original license review](SOURCES.md)
 
 The three test packages were assembled locally on macOS. Downloads are public. The counter runs locally. Production signing and notarization are outstanding. No credentials were created. The earlier PyInstaller script remains an alternate native one-folder experiment. All builds embed Python and OpenCV. The Mac launcher uses AppKit and a nonpersistent WebKit dashboard. Windows uses a sandboxed Electron renderer. Linux uses the system browser and local OpenCV windows. The managed Python environment is unchanged.
+
+## Multiple overlaps and guided walks in 0.6.7
+
+[Downloads](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.7) · [Checksums](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.7/SHA256SUMS) · [Three-camera setup](INSTALL.md#three-cameras-at-different-angles)
+
+Two pairs can use a common camera while each covers a different floor patch. Five-point matching fits corners 1–4 and checks the fifth point in both directions. The tolerance is the larger of 6 pixels and 1.2% of the target preview diagonal. A fifth point alone cannot validate the whole plane. A straight walk gives too little geometry. Even a very small fit error can arise from the wrong people or from camera delay. Review the floor in both views.
+
+### How often did the app propose a map?
+
+For the three real [CAVIAR pairs](benchmark/PAIRS.md), the previous stationary-detail scan found **0 of 3**. The new walking method also found **0 of 3**. No fit was forced. These clips show ordinary corridor traffic and have no guided walk. The alignment test measures availability of a proposal. It provides no improvement claim for in/out counting.
+
+| Clip | Front frames, inclusive | Corridor offset in frames | Paired frames | Frames with one motion candidate per view | Sampled | Distinct paired positions | Walk result |
+|---|---|---:|---:|---:|---:|---:|---|
+| ThreePastShop1 | 1100–1249 | −78 | 150 | 27 | 11 | 8 | Declined |
+| ThreePastShop2 | 480–639 | −77 | 160 | 0 | 0 | 0 | Declined |
+| OneStopMoveEnter1 | 870–1089 | −77 | 220 | 0 | 0 | 0 | Declined |
+
+Run `python verify_walk.py` with the verified local benchmark originals. The CPU detector ran on 1,060 frames at the standard 720 × 540 preview size and 0.55 threshold, with no crop or additional tile pass. The pairs use the earlier timecode offsets at 25 fps. No frame pair had exactly one detection in each view. Motion filtering ignores stationary candidates. The estimator accepts observations up to 120 ms apart and needs 20 spatially distinct pairs for a final attempt. It holds out two positions in every eight before estimating a homography. No threshold was relaxed for these clips.
+
+### Local verification
+
+- `python verify_three.py` used three concurrent file workers with real CPU inference on artificial motion. A crop of the public test photo traversed a loop, shifted down by 27 pixels in the second view. A run found 20 supporting positions and a median 1.42 px error on eight held-out positions. The scripted second map used five corresponding clicks, with zero discrepancy at the fifth point. Both plans were active and labeled on the middle camera. Stopping camera 1 kept 2 + 3 active. Both plans and histories reloaded. File timing depends on worker startup and CPU load. Earlier trials with a smaller subject or a different translation failed the sample or residual checks. This controlled example has no actual walking, perspective change or occlusion.
+- 207 Python and 35 JavaScript tests passed. Synthetic cases include perspective changes, missing observations, competing walkers, straight paths, unrelated routes, bad fifth points, undo, cancellation, restart and three concurrent links. The WebKit test used the staged Windows UI, a simulated bridge, three simulated previews and scripted marks. It exercised switching from walking to five points and saving a second pair. The pipe test sent 12 demo frames with no sockets.
+- All three archives passed local checks, including 2,081 Windows staging files and 2,603 Mac files. Using simulated release metadata, the updater verified, staged, reused and cleared the Windows and Mac packages. Upgrading a disposable Mac copy from 0.6.6 preserved a backup and passed the CPU self-test. A running demo blocked handoff and the idle backend stopped successfully. The bundled Mac detector found the public control at 0.8154 with telemetry declined. External IP was blocked during inference. No physical camera was opened.
+- Verify camera latency, angles, occlusion, lighting, movement and counting by hand on site. Windows and Linux installation and Windows automatic download and restart still need native testing. The Mac archive passed the outer ad hoc signature check. The existing OpenVINO core library still fails individual signature verification despite matching its wheel record. Keep OS protections enabled.
 
 ## Partial overlap in 0.6.6
 
@@ -84,14 +109,14 @@ Updates are [offline and user initiated](INSTALL.md#offline-updates). The Window
 
 ### Repeat the local checks
 
-Use the approved local Python and Node runtimes from the project root. Use a temporary project HOME and TMPDIR. Restrict external IP, allow only loopback and quit any running copy before the integration checks. The packaged update replacement check also requires the original local 0.6.3 ZIP and its checksum file.
+Use the approved local Python and Node runtimes from the project root. Use a temporary project HOME and TMPDIR. Restrict external IP, allow only loopback and quit any running copy before the integration checks. The packaged update replacement check also requires the original local 0.6.6 ZIP and its checksum file.
 
 ```sh
 .venv-mac-retry/bin/python -B -m unittest discover -s tests
 node --test tests/*.cjs
 node desktop/verify_pipe.cjs .venv-mac-retry/bin/python
 .venv-mac-retry/bin/python -B desktop/verify_releases.py
-bundle="dist/0.6.6/People Counter.app/Contents"
+bundle="dist/0.6.7/People Counter.app/Contents"
 .venv-mac-retry/bin/python -B desktop/verify_launch.py "$bundle/MacOS/PeopleCounter"
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_mac_update.py
 "$bundle/Resources/engine/bin/python3.12" -I -S -B desktop/verify_update_stop.py

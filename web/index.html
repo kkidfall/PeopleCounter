@@ -107,14 +107,25 @@
 </section>
 <section id="alignTool" hidden>
 <div class="row"><h2>Camera alignment</h2><span id="step"></span></div>
+<div id="pairTools" hidden>
+<div class="row"><label>Saved camera pairs<select id="pairList"></select></label>
+<button id="newPair">+ Add camera pair</button></div>
+<small>Pairs can share a camera and run together. Each pair has its own estimate. Totals may overlap.</small>
+</div>
 <p id="alignWarning" role="status"></p>
 <div id="choosePair">
-<p>Use the clearest camera as primary. Only part of the floor needs to appear in both views.</p>
+<p>Choose two cameras that share some floor. Use the clearest view as primary.</p>
 <form id="beginPair"><label>Primary camera<select id="viewA"></select></label><label>Second camera<select id="viewB"></select></label>
 <div class="alignOptions">
+<div><strong>Match five floor points</strong>
+<p>Mark the same four corners in both views. A fifth point inside checks the match. No measurements needed.</p>
+<button id="pointsPair" class="go">Match 5 points</button></div>
+<div><strong>Walk through the overlap</strong>
+<p>Have one person walk a wide loop through both views for up to 30 seconds. Keep feet visible and others clear.</p>
+<button id="walkPair">Start walk</button></div>
 <div><strong>Find overlap automatically</strong>
-<p>Compare stationary details in both videos and suggest a shared area. Review it before saving.</p>
-<button id="scanPair" class="go">Find overlap</button></div>
+<p>Compare stationary details in both videos. Review the suggested area before saving.</p>
+<button id="scanPair">Find overlap</button></div>
 <div><strong>Measured alignment</strong>
 <p>Pick the same four floor points in both views. Start with the same physical corner.</p>
 <button id="manualPair">Mark manually</button>
@@ -131,12 +142,15 @@
 <label id="widthLabel">A to B · width in cm<input id="width" type="number" min="50" max="10000" required placeholder="300"></label>
 <label id="depthLabel">B to C · depth in cm<input id="depth" type="number" min="50" max="10000" required placeholder="300"></label>
 <button type="button" id="inspectPair" hidden>Compare previews</button>
+<button type="button" id="finishWalk" hidden>Finish walk</button>
+<button type="button" id="switchPoints" hidden>Match 5 points</button>
+<button type="button" id="switchWalk" hidden>Start walk</button>
 <button type="button" id="retryScan" hidden>Scan again</button>
 <button type="button" id="switchManual" hidden>Mark manually</button>
 <button type="button" id="cancelPair">Cancel</button><button id="applyPair" class="go">Save alignment</button></form>
 </div>
 <div id="planPair" hidden>
-<div class="row"><p id="planInfo"></p><button id="unlink">Unlink cameras</button></div>
+<div class="row"><p id="planInfo"></p><button id="unlink">Unlink this pair</button></div>
 <p>Click three or more corners on the floor plan to draw a shared spot. Both views use the same outline. Verify the projection on both previews.</p>
 <div class="planGrid"><div class="map"><svg id="floorPlan" role="img" aria-label="Shared booth floor plan"></svg>
 <div class="row"><span id="cornerCount"></span><button id="undoPlan">Undo corner</button><button id="resetPlan">Clear drawing</button></div></div>

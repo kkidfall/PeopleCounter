@@ -24,6 +24,12 @@ Add `--edit` for local OpenCV windows on the machine doing inference. Each windo
 
 Omit zone for a default centered rectangle. Configured coordinates refer to the aspect-preserving preview fitted within 960 × 540. The array starts with actual preview width and height. For a rectangle append left, top, right, bottom, margin. For a polygon append "polygon", an array of [x,y] corners and the margin. The six-pixel default band on both sides of an edge is neutral. Two stable detections establish or change sides. A saved boundary overrides initial configuration. Set reset_zone to true for one launch to replace it after a resolution or placement change, then remove the flag.
 
+## Three or more angles in the desktop app
+
+Start the cameras, pick two live profiles in **Align cameras** and map the floor visible to both. **Match 5 points** uses four corners around the patch plus one independent check inside. For **Start walk**, have one person trace a wide loop with their feet visible to both cameras. Verify a proposed map by clicking several floor details and checking both views. An automatic match can be wrong. No printed targets are required.
+
+Save, then choose **Shared floor plan → + Add camera pair**. For example, use 1 + 2 across the front and 2 + 3 on the side. A camera may participate in both plans. Each pair gets its own geometry, areas, sessions and estimates. They run concurrently and resume when both profiles are running again. Select the middle profile to see both shared estimates. Never add adjacent pair estimates to infer unique visitors. If a crossing is visible in all three images, choose one pair to report that crossing.
+
 ## Two views of the same booth
 
 For one shared footprint, follow [calibration and camera agreement](TRACKING.md). This mode stores aggregate session summaries independently of the camera totals. Use separate routes below for travel between areas.

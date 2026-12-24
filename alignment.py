@@ -1,6 +1,8 @@
 """User-defined common floor plane. Clicks and projection commands stay on local IPC."""
 import json
 import time
+from dataclasses import dataclass
+from walk_align import Walk,WINDOW,five_points
 
 from agreement import Agreement
 from floor import Floor, points, transform
@@ -23,31 +25,55 @@ def pairs_for(layout):
             for area in layout['areas']]
 
 
+@dataclass
+class Link:
+    layout: dict
+    pairs: list
+    generation: int | None = None
+    warning: str = ''
+
+
 class Alignment:
-    """One editable pair per local fleet. A different generation rejects delayed worker events."""
+    """Edit one pair at a time. Saved pairs keep their own counters and sessions."""
     def __init__(self,fleet):
         self.f=fleet
-        self.draft=self.layout=self.generation=None
-        self.pairs=[]
+        self.links={}
+        self.selected=self.draft=self.walk=None
         self.warning=''
         self.revision=str(time.monotonic_ns())
         db=fleet.db
         db.execute('CREATE TABLE IF NOT EXISTS alignment(id INTEGER PRIMARY KEY, layout TEXT)')
-        row=db.execute('SELECT layout FROM alignment WHERE id=1').fetchone()
-        if row:
-            layout=json.loads(row[0])
+        for key,entry in db.execute('SELECT id,layout FROM alignment ORDER BY id'):
+            layout=json.loads(entry)
             if set(layout['ids'])<=set(self.eligible()):
-                self.layout=layout
-                self.pairs=pairs_for(layout)
-                for pair,area in zip(self.pairs,layout['areas']):
+                pairs=pairs_for(layout)
+                for pair,area in zip(pairs,layout['areas']):
                     pair.area_id=area['id']
+                self.links[key]=Link(layout,pairs)
+        self.selected=next(iter(self.links),None)
+
+    @property
+    def layout(self):
+        return self.links[self.selected].layout if self.selected is not None else None
+
+    @property
+    def generation(self):
+        return self.links[self.selected].generation if self.selected is not None else None
+
+    @generation.setter
+    def generation(self,value):
+        self.links[self.selected].generation=value
+
+    @property
+    def pairs(self):
+        return [pair for link in self.links.values() for pair in link.pairs]
 
     def eligible(self):
         return [i for i in self.f.feeds if i not in self.f.floors and self.f.edit and not self.f.simulated]
 
     def locked(self,i):
         return bool(self.draft and i in self.draft['ids'] or
-                    self.generation and i in self.layout['ids'])
+                    any(link.generation and i in link.layout['ids'] for link in self.links.values()))
 
     def ready(self,i):
         job=self.f.running.get(i)
@@ -60,20 +86,36 @@ class Alignment:
         if len(eligible)<2:
             return None
         data=dict(revision=self.revision,choices=[i for i in eligible if self.ready(i)],warning=self.warning,
-                  active=bool(self.generation),draft=None,plan=None)
+                  active=bool(self.generation),draft=None,plan=None,selected=self.selected,
+                  plans=[dict(key=k,ids=l.layout['ids'],active=bool(l.generation),warning=l.warning)
+                         for k,l in self.links.items()])
+        if self.selected and not self.draft:
+            data['warning']=self.warning or self.links[self.selected].warning
         if self.draft:
+            if self.walk:
+                self.check_walk()
             if self.automatic and self.samples is not None and self.f.clock()-self.started>10:
                 self.samples=None
                 self.warning='The scan timed out. Check both live views and try again.'
                 self.hints=['Scan timed out']*2
             views=self.draft['views']
-            data['draft']=dict(ids=self.draft['ids'],assist=self.assist,automatic=self.automatic,
-                               hints=self.hints,fit=self.fit,issue=self.issue(),counts=[len(v['marks']) for v in views])
+            data['warning']=self.warning
+            issue=self.issue()
+            data['draft']=dict(ids=self.draft['ids'],assist=self.assist,automatic=self.automatic,method=self.method,
+                               walking=bool(self.walk),
+                               hints=self.hints,fit=self.fit,issue=issue,counts=[len(v['marks']) for v in views])
         if self.layout:
             data['plan']={k:v for k,v in self.layout.items() if k!='views'}
         return data
 
     def issue(self):
+        if self.method=='points':
+            self.fit=None
+            try:
+                self.fit=five_points(self.draft['views'])
+            except ValueError as error:
+                return str(error)
+            return ''
         for index,view in enumerate(self.draft['views']):
             if len(view['marks'])==4:
                 warning=check_marks(view['marks'])
@@ -90,20 +132,25 @@ class Alignment:
         if self.draft:
             for i in self.draft['ids']:
                 self.send(i,'mark',None)
-            self.draft=self.samples=None
+            self.draft=self.samples=self.walk=None
+            self.warning=''
             self.revision=str(time.monotonic_ns())
 
     def message(self,i,kind,*values):
         if kind=='size':
             self.f.running[i]['dims']=values[0]
             self.activate()
-        elif kind in ('marks','features','probe'):
+        elif kind in ('marks','features','probe','step'):
             token,item=values
             if not self.draft or token!=self.revision or i not in self.draft['ids']:
                 return
             index=self.draft['ids'].index(i)
             if kind=='marks' and not self.automatic:
                 self.draft['views'][index]['marks']=item
+                if self.method=='points':
+                    self.issue()
+            elif kind=='step' and self.walk:
+                self.walk.add(index,*item)
             elif kind=='features' and self.automatic and self.samples is not None:
                 self.samples[index]=item
                 self.hints[index]='Comparing views…'
@@ -113,8 +160,9 @@ class Alignment:
                 self.compare(index,item)
         elif kind=='projected':
             key,stamp,batch=values
-            if self.generation and key==self.generation:
-                for pair,(events,proof) in zip(self.pairs,batch):
+            link=next((l for l in self.links.values() if l.generation and l.generation==key),None)
+            if link and i in link.layout['ids'] and len(batch)==len(link.pairs):
+                for pair,(events,proof) in zip(link.pairs,batch):
                     pair.add(i,stamp,events,self.f.clock(),proof)
 
     def propose(self):
@@ -130,10 +178,36 @@ class Alignment:
             self.warning=str(error) if isinstance(error,ValueError) else 'The views could not be matched. Try manual alignment.'
             self.hints=['No reliable fit']*2
             return
-        for i,view,quad in zip(self.draft['ids'],views,marks):
+        self.preview(marks)
+
+    def preview(self,marks):
+        for i,view,quad in zip(self.draft['ids'],self.draft['views'],marks):
             view['marks']=quad
             self.send(i,'suggest',(self.revision,quad))
         self.hints=['Check the outline on the floor']*2
+
+    def check_walk(self,finish=False):
+        import cv2 as cv
+        import numpy as np
+        elapsed=self.f.clock()-self.walk.started
+        count=len(self.walk.matches())
+        self.hints=[f'{count} matched positions · {max(0,WINDOW-int(elapsed))} s left']*2
+        if not finish and elapsed<WINDOW and (count<24 or count<=self.last_attempt+3):
+            return
+        self.last_attempt=count
+        try:
+            marks,self.fit=self.walk.solve([v['size'] for v in self.draft['views']])
+        except (ValueError,cv.error,np.linalg.LinAlgError) as err:
+            self.warning=str(err) if isinstance(err,ValueError) else 'Could not fit the walking path.'
+            if not finish and elapsed<WINDOW:
+                return
+            self.hints=['No reliable walking match']*2
+        else:
+            self.warning=''
+            self.preview(marks)
+        for i in self.draft['ids']:
+            self.send(i,'stop-walk',self.revision)
+        self.walk=None
 
     def compare(self,index,point):
         views=self.draft['views']
@@ -147,32 +221,51 @@ class Alignment:
             self.send(i,'dot',(self.revision,tuple(map(round,xy))))
         self.hints=['Check the same floor point in both views']*2
 
-    def start_draft(self,automatic,assist):
+    def start_draft(self,method,assist=False):
+        self.method=method
+        automatic=method in ('walk','features')
         self.warning=''
         self.automatic,self.assist=automatic,assist
         self.hints=['Finding stationary details…']*2 if automatic else ['','']
-        self.samples={} if automatic else None
+        self.samples={} if method=='features' else None
         self.started=self.f.clock()
+        self.walk=Walk(self.started) if method=='walk' else None
+        self.last_attempt=0
         self.fit=None
         self.revision=str(time.monotonic_ns())
         for i,view in zip(self.draft['ids'],self.draft['views']):
             view['marks']=[]
-            self.send(i,'find-overlap' if automatic else 'mark-assisted' if assist else 'mark',self.revision)
+            command={'features':'find-overlap','walk':'walk','points':'five',
+                     'manual':'mark-assisted' if assist else 'mark'}[method]
+            self.send(i,command,self.revision)
 
     def apply(self,msg):
         with self.f.lock:
             if msg.get('revision')!=self.revision:
                 raise ValueError('The layout changed. Check the current plan and try again.')
             action=msg.get('action')
-            if action=='begin' and not self.layout and not self.draft:
+            if action=='choose' and not self.draft:
+                key=msg.get('key')
+                if type(key)!=int or key!=0 and key not in self.links:
+                    raise ValueError('Choose a saved camera pair.')
+                self.selected=key or None
+                self.warning=''
+                self.revision=str(time.monotonic_ns())
+                return
+            if action=='begin' and not self.draft:
                 ids=msg.get('ids')
                 if (not isinstance(ids,list) or len(ids)!=2 or ids[0]==ids[1]
                         or not all(type(i)==int and i in self.eligible() for i in ids)):
                     raise ValueError('Choose two different editable cameras.')
+                if any(set(ids)==set(l.layout['ids']) for l in self.links.values()):
+                    raise ValueError('This pair is already aligned. Select its plan to add another area.')
                 assist=msg.get('assist',False)
                 automatic=msg.get('automatic',False)
                 if type(assist) is not bool or type(automatic) is not bool or (automatic and assist):
                     raise ValueError('Invalid corner assistance option.')
+                method=msg.get('method','features' if automatic else 'manual')
+                if method not in ('walk','points','features','manual') or (assist and method!='manual'):
+                    raise ValueError('Choose a supported alignment method.')
                 runs=msg.get('runs')
                 if runs is not None and (not isinstance(runs,list) or len(runs)!=2 or
                                          any(type(r) is not int for r in runs)):
@@ -185,18 +278,22 @@ class Alignment:
                     if runs is not None and job['id']!=runs[len(views)]:
                         raise ValueError('A camera restarted. Check the selected views again.')
                     views.append(dict(size=job['dims'],marks=[]))
+                self.selected=None
                 self.draft=dict(ids=ids,views=views)
                 if not self.f.display:
                     for index,i in enumerate(ids):
                         self.send(i,'arrange',index)
-                self.start_draft(automatic,assist)
+                self.start_draft(method,assist)
                 return
             if self.draft:
                 if action=='cancel':
                     self.cancel()
                     return
-                if action in ('manual','retry') and self.automatic:
-                    self.start_draft(action=='retry',action=='manual')
+                if action=='finish-walk' and self.walk:
+                    self.check_walk(True)
+                    return
+                if action in ('manual','points','walk','retry') and self.automatic:
+                    self.start_draft(self.method if action=='retry' else action,action=='manual')
                     return
                 if action=='undo' and not self.automatic:
                     i=msg.get('camera')
@@ -206,26 +303,29 @@ class Alignment:
                     return
                 if action=='apply':
                     w,h=msg.get('width'),msg.get('depth')
-                    if not self.automatic and not all(type(n)==int and 50<=n<=10000 for n in (w,h)):
+                    relative=self.method!='manual'
+                    if not relative and not all(type(n)==int and 50<=n<=10000 for n in (w,h)):
                         raise ValueError('Enter dimensions in whole centimetres from 50 to 10,000.')
                     if not all(self.ready(i) for i in self.draft['ids']):
                         raise ValueError('Wait for both cameras to resume before saving.')
-                    if any(len(v['marks'])!=4 for v in self.draft['views']):
-                        raise ValueError('Both views need all four floor marks.')
+                    needed=5 if self.method=='points' else 4
+                    if any(len(v['marks'])!=needed for v in self.draft['views']):
+                        raise ValueError(f'Both views need {needed} floor points.')
                     warning=self.issue()
                     if warning:
                         raise ValueError(warning)
-                    if self.automatic:
+                    if relative:
                         if not self.fit or msg.get('confirmed') is not True:
                             raise ValueError('Check both outlines and confirm they cover the same floor.')
                         # Rectify the patch to a relative grid. These are approximate
                         # preview units, never a measured physical distance.
-                        a,b,c,d=self.draft['views'][0]['marks']
+                        a,b,c,d=self.draft['views'][0]['marks'][:4]
                         w=round((dist(a,b)+dist(c,d))/2)
                         h=round((dist(a,d)+dist(b,c))/2)
-                    area=dict(name='Shared overlap' if self.automatic else 'Whole booth',
+                    area=dict(name='Shared overlap' if relative else 'Whole booth',
                               vertices=[[0,0],[w,0],[w,h],[0,h]])
-                    self.save(dict(**self.draft,width=w,depth=h,relative=self.automatic,areas=[area]))
+                    views=[dict(size=v['size'],marks=v['marks'][:4]) for v in self.draft['views']]
+                    self.save(dict(ids=self.draft['ids'],views=views,width=w,depth=h,relative=relative,areas=[area]))
                     return
             if self.layout:
                 if action=='unlink':
@@ -252,53 +352,78 @@ class Alignment:
             raise ValueError('Begin alignment first.')
 
     def save(self,layout):
+        key=self.selected
         pairs=pairs_for(layout) if layout else []
+        if layout:
+            for i in layout['ids']:
+                count=sum(len(l.pairs) for k,l in self.links.items() if k!=key and i in l.layout['ids'])
+                if count+len(pairs)>12:
+                    raise ValueError(f'Camera {i} supports 12 shared areas across its saved pairs.')
         self.cancel()
-        self.deactivate()
+        if key is not None:
+            self.deactivate(self.links[key])
         with self.f.db as db:
-            db.execute('DELETE FROM alignment')
             if layout:
                 for area,pair in zip(layout['areas'],pairs):
                     if 'id' not in area:
                         area['id']=db.execute('INSERT INTO shared_areas(name,first,second) VALUES(?,?,?)',
                                               (area['name'],*layout['ids'])).lastrowid
                     pair.area_id=area['id']
-                db.execute('INSERT INTO alignment VALUES(1,?)',(json.dumps(layout),))
+                key=db.execute('INSERT OR REPLACE INTO alignment(id,layout) VALUES(?,?)',
+                               (key,json.dumps(layout))).lastrowid
+                self.links[key]=Link(layout,pairs)
+                self.selected=key
+            elif key is not None:
+                db.execute('DELETE FROM alignment WHERE id=?',(key,))
+                del self.links[key]
+                self.selected=next(iter(self.links),None)
         self.revision=str(time.monotonic_ns())
-        self.layout,self.pairs=layout,pairs
         self.warning=''
         self.activate()
 
     def activate(self):
-        if not self.layout or self.generation:
-            return
-        views=list(zip(self.layout['ids'],self.layout['views']))
+        for link in self.links.values():
+            if not link.generation:
+                self.start_link(link)
+
+    def start_link(self,link):
+        layout=link.layout
+        views=list(zip(layout['ids'],layout['views']))
         for i,v in views:
             job=self.f.running.get(i)
             if not job or not job.get('dims') or job['stop'] is not None:
                 return
             if tuple(job['dims'])!=tuple(v['size']):
-                self.warning='Preview size changed. Unlink and align the cameras again.'
+                link.warning='Preview size changed. Unlink and align this pair again.'
+                if self.links.get(self.selected) is link:
+                    self.warning=link.warning
                 return
-        self.warning=''
-        for pair in self.pairs:
+        if self.warning==link.warning:
+            self.warning=''
+        link.warning=''
+        for pair in link.pairs:
             self.f.begin_pair(pair)
-        self.generation=self.pairs[0].key
+        link.generation=link.pairs[0].key
         for i,v in views:
-            specs=[(a['name'],project(self.layout,v,a)) for a in self.layout['areas']]
-            self.send(i,'project',(self.generation,i==self.layout['ids'][1],specs))
+            specs=[(a['name'],project(layout,v,a)) for a in layout['areas']]
+            self.send(i,'project',(link.generation,i==layout['ids'][1],specs,layout['ids']))
 
-    def deactivate(self):
-        if self.generation:
-            self.generation=None
-            for pair in self.pairs:
-                self.f.end_pair(pair)
-            for i in self.layout['ids']:
-                self.send(i,'project',None)
+    def deactivate(self,link=None):
+        if link is None:
+            link=self.links.get(self.selected)
+        if link and link.generation:
+            generation=link.generation
+            link.generation=None
+            for pair in link.pairs:
+                if pair.key:
+                    self.f.end_pair(pair)
+            for i in link.layout['ids']:
+                self.send(i,'unproject',generation)
 
     def finish(self,i):
         if self.draft and i in self.draft['ids']:
             self.cancel()
             self.warning='Alignment cancelled because a camera stopped.'
-        if self.layout and i in self.layout['ids']:
-            self.deactivate()
+        for link in self.links.values():
+            if i in link.layout['ids']:
+                self.deactivate(link)

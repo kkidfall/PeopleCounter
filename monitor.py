@@ -133,6 +133,8 @@ class Spots:
                         cv.line(view,a,b,ink,2)
         for j,(_,c) in enumerate(p.shared):
             c.update_boxes(boxes,weak,p.tracker,c.booth_inset(p.tracker))
+            if p.marking:
+                continue
             for a,b in c.zone.edges:
                 cv.line(view,a,b,PRIMARY_COLOR if j==0 else COLORS[j-1],2)
 

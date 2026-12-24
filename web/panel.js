@@ -237,7 +237,7 @@ function agreementView(pairs) {
     const block=add(section,'div','');
     const guarded=p.policy==='guarded';
     const assist=guarded || p.policy==='assist';
-    add(block,'h2',p.name+' · Shared booth estimate');
+    add(block,'h2',p.name+' · '+p.cameras.join(' + ')+' · Shared booth estimate');
     if (assist) add(block,'p','Primary camera '+p.cameras[0]+(guarded?' · Guarded counting with camera ':' · Group assistance from camera ')+p.cameras[1]);
     add(block,'small','Cameras '+p.cameras.join(' + ')+' · '+
       (p.ready?'Comparing views':p.active?'Waiting for fresh readings':'Start both cameras to compare'));
@@ -258,8 +258,8 @@ function agreementView(pairs) {
     }
     if(p.history.length) {
       const history=add(block,'details','');
-      history.dataset.name=p.name;
-      history.open=expanded.has(p.name);
+      history.dataset.name=JSON.stringify([p.cameras,p.area,p.name]);
+      history.open=expanded.has(history.dataset.name);
       add(history,'summary','Recent shared sessions');
       for (const row of p.history) {
         const display=['guarded','assist'].includes(row.policy)?s=>s.estimate:range;
@@ -267,7 +267,7 @@ function agreementView(pairs) {
           ' · '+display(row.enter)+' in / '+display(row.leave)+' out · '+(row.enter.ambiguous+row.leave.ambiguous)+' uncertain groups · '+row.skipped+' skipped');
       }
     }
-    add(block,'small',p.area?'Select Shared · '+p.name+' in Foot traffic for this estimate.':'Individual camera totals and charts stay separate.');
+    add(block,'small',p.area?'Select Shared · '+p.cameras.join(' + ')+' · '+p.name+' in Foot traffic for this estimate.':'Individual camera totals and charts stay separate.');
   }
 }
 async function refresh() {
@@ -327,7 +327,7 @@ async function refresh() {
     showSample(!monitoring && !other && active?.status!=='Offline' && data.demoScene);
     spotsView(data.spots,data.native);
     const areas=[...(data.spots?.items || []),...(data.agreement || []).filter(p=>p.area)
-      .map(p=>({id:-p.area,name:p.name}))];
+      .map(p=>({id:-p.area,name:p.cameras.join(' + ')+' · '+p.name}))];
     const graphMenu=el('chartSpot');
     graphMenu.hidden=!areas.length;
     const names=JSON.stringify(areas.map(s=>[s.id,s.name]));
@@ -575,11 +575,17 @@ function chooseLivePair(a,locations){
   const options=live.map(p=>[String(p.id),cameraLabel(p),p.run]);
   const menus=[el('viewA'),el('viewB')];
   const previous=menus.map(m=>m.value);
-  const fingerprint=JSON.stringify(options);
+  const saved=(a.plans||[]).map(p=>p.ids.map(String));
+  const used=(x,y)=>saved.some(pair=>pair.includes(x)&&pair.includes(y));
+  const fingerprint=JSON.stringify([options,saved]);
   const ids=options.map(([id])=>id);
   if(menus[0].dataset.choices!==fingerprint){
-    const first=ids.includes(previous[0])?previous[0]:ids.find(i=>i!==previous[1])||ids[0];
-    const second=ids.includes(previous[1])&&previous[1]!==first?previous[1]:ids.find(i=>i!==first);
+    let first=ids.includes(previous[0])?previous[0]:ids.find(i=>i!==previous[1])||ids[0];
+    let second=ids.includes(previous[1])&&previous[1]!==first?previous[1]:ids.find(i=>i!==first);
+    if(used(first,second)){
+      const free=ids.find(x=>ids.some(y=>y!==x&&!used(x,y)));
+      if(free){first=free;second=ids.find(y=>y!==first&&!used(first,y));}
+    }
     menus.forEach((menu,index)=>{
       menu.replaceChildren(...options.map(([id,label])=>new Option(label,id)));
       if(!ids.length||index>=ids.length)menu.add(new Option('Waiting for a live camera',''));
@@ -589,10 +595,11 @@ function chooseLivePair(a,locations){
     menus[0].dataset.choices=fingerprint;
   }
   function sync(){
-    const ready=menus.every(m=>ids.includes(m.value))&&menus[0].value!==menus[1].value;
-    el('scanPair').disabled=el('manualPair').disabled=!ready;
+    const duplicate=used(menus[0].value,menus[1].value);
+    const ready=menus.every(m=>ids.includes(m.value))&&menus[0].value!==menus[1].value&&!duplicate;
+    for(const id of ['scanPair','manualPair','pointsPair','walkPair'])el(id).disabled=!ready;
     const drawing=locations.filter(p=>p.run&&p.drawing);
-    el('readyPair').textContent=ready?'Both views are ready.':
+    el('readyPair').textContent=duplicate?'Already paired. Select the saved pair above or choose a different camera.':ready?'Both views are ready.':
       drawing.length?'Save or cancel the open spot drawing on '+drawing.map(cameraLabel).join(', ')+'.':
       ids.length===1?'One camera is ready. Start another camera and wait for both feeds to be counting.':
       'Start two cameras. Only running, editable views with fresh video appear here.';
@@ -609,9 +616,10 @@ function chooseLivePair(a,locations){
     e.preventDefault();
     const pair=menus.map(m=>live.find(p=>String(p.id)===m.value));
     if(pair.some(p=>!p)||pair[0]===pair[1])return;
-    const automatic=e.submitter===el('scanPair');
-    align('begin',{ids:pair.map(p=>p.id),runs:pair.map(p=>p.run),
-      ...(automatic?{automatic:true}:{assist:el('cornerAssist').checked})});
+    if(used(...menus.map(m=>m.value)))return;
+    const choice=e.submitter===el('scanPair')?{automatic:true}:e.submitter===el('walkPair')?{method:'walk'}:
+      e.submitter===el('pointsPair')?{method:'points'}:{assist:el('cornerAssist').checked};
+    align('begin',{ids:pair.map(p=>p.id),runs:pair.map(p=>p.run),...choice});
   };
 }
 function showAlignment(){
@@ -621,6 +629,20 @@ function showAlignment(){
 el('quickAlign').onclick=showAlignment;
 function floorGuide(draft){
   const [a,b]=draft.counts;
+  if(draft.method==='points'){
+    const n=Math.min(a,b);
+    if(n===5)return draft.fit?'Point 5 agrees within '+draft.fit.error+' preview pixels. Check the outlines before saving.':
+      'Check the order of points 1–4 and the position of point 5. Undo on the affected camera.';
+    return 'Click point '+(n+1)+(a===b?' in both previews. ':a<b?' in the primary preview. ':' in the second preview. ')+
+      (n===4?'Use the same off-center detail inside the outline, away from its edges.':
+      'Go around the shared floor in order. Each number must mark the same physical spot in both views.');
+  }
+  if(draft.method==='walk'){
+    if(draft.walking)return 'One person should walk a wide loop and cross the middle. Keep feet visible in both views. Aim for at least 24 matched positions. Avoid straight lines and groups.';
+    if(!draft.fit)return 'Try a clearer walk or use Match 5 points. No alignment was saved.';
+    return draft.fit.matches+' supporting positions · '+draft.fit.tested+' test positions · '+draft.fit.error+
+      ' px median test error. Click inside either outline to check the same point in both views before saving.';
+  }
   if(draft.automatic){
     if(!draft.fit)return draft.hints[0].startsWith('No reliable')||draft.hints[0].includes('timed out')?
       'Try again with fewer people in view, or mark a smaller shared rectangle manually.':
@@ -641,7 +663,8 @@ function alignmentView(a,locations) {
   el('alignButton').hidden=!a;
   el('quickAlign').hidden=!a||(!a.plan&&!a.draft&&!locations.some(p=>p.run));
   if(!a) return;
-  el('alignButton').textContent=a.draft?(a.draft.automatic?'Review scan':'Mark corners'):a.plan?'Shared floor plan':'Align cameras';
+  const modeTitle={walk:a.draft?.walking?'Walking path':'Review walk',points:'Match 5 points',features:'Review scan'};
+  el('alignButton').textContent=a.draft?(modeTitle[a.draft.method]||'Mark corners'):a.plan?'Shared floor plan':'Align cameras';
   el('quickAlign').textContent=el('alignButton').textContent;
   el('step').textContent=a.draft?(a.draft.automatic?'2 of 3 · Scan both views':'2 of 3 · Mark both views'):a.plan?'3 of 3 · Shared spots':'1 of 3 · Choose two views';
   el('alignWarning').textContent=a.warning;
@@ -650,33 +673,63 @@ function alignmentView(a,locations) {
   el('planPair').hidden=!a.plan;
   const profile=id=>locations.find(p=>p.id===id);
   const label=id=>cameraLabel(profile(id));
+  const plans=a.plans||[];
+  el('pairTools').hidden=!plans.length||!!a.draft;
+  el('newPair').hidden=!a.plan;
+  const list=el('pairList');
+  const items=plans.map(p=>[p.key,p.ids.map(label).join('  +  ')+' · '+(p.warning?'Check setup':p.active?'Active':'Waiting')]);
+  if(!a.selected)items.unshift([0,'Choose a new pair']);
+  const key=JSON.stringify(items);
+  if(list.dataset.choices!==key){
+    list.replaceChildren(...items.map(([id,title])=>new Option(title,String(id))));
+    list.dataset.choices=key;
+  }
+  list.value=String(a.selected||0);
   if(a.draft) {
-    const scan=a.draft.automatic;
+    const scan=a.draft.automatic,numbered=a.draft.method==='points',walking=a.draft.method==='walk';
+    const relative=scan||numbered,limit=numbered?5:4,letters=numbered?'12345':'ABCD';
+    if(numbered)el('step').textContent='2 of 3 · Match five points';
+    if(walking)el('step').textContent='2 of 3 · Walking path';
     if(changed){
       openTool('align');
       el('floorVerified').checked=false;
       if(bridge&&!scan)el('screens').scrollIntoView({block:'start'});
     }
-    el('switchManual').hidden=el('retryScan').hidden=!scan;
-    el('inspectPair').hidden=!bridge||!scan||!a.draft.fit;
-    el('confirmOverlap').hidden=!scan||!a.draft.fit;
-    el('widthLabel').hidden=el('depthLabel').hidden=scan;
-    el('width').disabled=el('depth').disabled=scan;
-    el('applyPair').textContent=scan?'Use shared overlap':'Save alignment';
+    el('switchManual').hidden=el('switchPoints').hidden=!scan;
+    el('switchWalk').hidden=!scan||walking;
+    el('retryScan').hidden=!scan||!!a.draft.walking;
+    el('retryScan').textContent=walking?'Walk again':'Scan again';
+    el('finishWalk').hidden=!a.draft.walking;
+    el('inspectPair').hidden=!bridge||!relative||!a.draft.fit;
+    el('confirmOverlap').hidden=!relative||!a.draft.fit;
+    if(!a.draft.fit)el('floorVerified').checked=false;
+    el('widthLabel').hidden=el('depthLabel').hidden=relative;
+    el('width').disabled=el('depth').disabled=relative;
+    el('applyPair').textContent=relative?'Use shared overlap':'Save alignment';
     el('pairGuide').textContent=floorGuide(a.draft);
-    const next=scan?'':'ABCD'[Math.min(...a.draft.counts)];
-    for(const letter of document.querySelectorAll('.corners span'))letter.classList.toggle('current',letter.textContent===next);
+    const next=scan?'':letters[Math.min(...a.draft.counts)];
+    const diagram=document.querySelector('.corners');
+    if(diagram.dataset.mode!==letters){
+      diagram.dataset.mode=letters;
+      diagram.setAttribute('aria-label',numbered?'Points 1 to 4 around the outside and 5 inside':'Corners A to D');
+      diagram.replaceChildren(...(numbered?[0,1,3,2,4]:[0,1,3,2]).map(i=>{
+        const tag=document.createElement('span');tag.textContent=letters[i];
+        if(i===4)tag.className='middle';
+        return tag;
+      }));
+    }
+    for(const letter of diagram.children)letter.classList.toggle('current',letter.textContent===next);
     for(const [i,side] of ['A','B'].entries()) {
       const n=a.draft.counts[i];
-      el('count'+side).textContent=label(a.draft.ids[i])+' · '+(scan?a.draft.hints[i]:n+'/4'+(n<4?' · Click '+'ABCD'[n]:' · Ready'));
+      el('count'+side).textContent=label(a.draft.ids[i])+' · '+(scan?a.draft.hints[i]:n+'/'+limit+(n<limit?' · Click '+letters[n]:' · Ready'));
       el('back'+side).hidden=scan;
       el('back'+side).disabled=!n;
     }
     const ready=a.draft.ids.every(id=>a.choices.includes(id));
     if(!ready)el('alignWarning').textContent='Both views must be live to save. Wait for the cameras or cancel.';
     else if(a.draft.issue)el('alignWarning').textContent=a.draft.issue;
-    const incomplete=!ready||!!a.draft.issue||a.draft.counts.some(n=>n!==4);
-    const allow=()=>{el('applyPair').disabled=incomplete||(scan&&(!a.draft.fit||!el('floorVerified').checked));};
+    const incomplete=!ready||!!a.draft.issue||a.draft.counts.some(n=>n!==limit);
+    const allow=()=>{el('applyPair').disabled=incomplete||(relative&&(!a.draft.fit||!el('floorVerified').checked));};
     el('floorVerified').onchange=allow;
     allow();
   } else if(a.plan) {
@@ -704,13 +757,18 @@ function alignmentView(a,locations) {
   }
 }
 for(const [i,side] of ['A','B'].entries()) el('back'+side).onclick=()=>align('undo',{camera:wizard.draft.ids[i]});
+el('newPair').onclick=()=>align('choose',{key:0});
+el('pairList').onchange=e=>align('choose',{key:Number(e.target.value)});
+el('finishWalk').onclick=()=>align('finish-walk');
+el('switchWalk').onclick=()=>align('walk');
+el('switchPoints').onclick=()=>align('points');
 el('cancelPair').onclick=()=>align('cancel');
 el('inspectPair').onclick=()=>el('screens').scrollIntoView({block:'start'});
 el('switchManual').onclick=()=>align('manual');
 el('retryScan').onclick=()=>align('retry');
 el('dimensions').onsubmit=e=>{
   e.preventDefault();
-  align('apply',wizard.draft.automatic?{confirmed:el('floorVerified').checked}:
+  align('apply',wizard.draft.automatic||wizard.draft.method==='points'?{confirmed:el('floorVerified').checked}:
     {width:Number(el('width').value),depth:Number(el('depth').value)});
 };
 el('unlink').onclick=()=>{
@@ -743,7 +801,8 @@ function drawPlan() {
     add('polygon',{points:vertices.join(' '),stroke:color,fill:color,'fill-opacity':i?.17:.06,'stroke-width':unit*2});
     if(i) label(vertices[0][0]+8*unit,vertices[0][1]+14*unit,String(i+1),color);
   });
-  label(0,-7*unit,'A');label(w,-7*unit,'B');label(w,h+17*unit,'C');label(0,h+17*unit,'D');
+  const refs=wizard.plan.relative?['A/1','B/2','C/3','D/4']:['A','B','C','D'];
+  label(0,-7*unit,refs[0]);label(w,-7*unit,refs[1]);label(w,h+17*unit,refs[2]);label(0,h+17*unit,refs[3]);
   add('polyline',{points:planPoints.join(' '),fill:'none',stroke:'#fff','stroke-width':unit*2});
   if(planPoints.length>=3) add('polyline',{points:[planPoints[0],planPoints.at(-1)].join(' '),
     stroke:'#fff','stroke-dasharray':4*unit,'stroke-width':unit*1.5});
@@ -1207,7 +1266,8 @@ function previewEditor(slot,run,showName=false){
   function update(p,data){
     const a=data.alignment;
     const index=a?.draft?.ids.indexOf(slot)??-1;
-    const shared=!!(a?.active&&a.plan?.ids.includes(slot));
+    const linked=a?.plans?.filter(pair=>pair.active&&pair.ids.includes(slot))||[];
+    const shared=linked.length>0;
     const live=booths?p.editable:!!data.spots&&['Online','Counting'].includes(p.status);
     const drawing=booths?p.drawing:data.spots?.drawing;
     const locked=booths?p.locked:data.spots?.locked;
@@ -1233,12 +1293,13 @@ function previewEditor(slot,run,showName=false){
     plan.hidden=index<0&&!shared;
     if(index>=0){
       const n=a.draft.counts[index];
-      progress.textContent=a.draft.automatic?a.draft.hints[index]:
+      progress.textContent=a.draft.automatic?a.draft.hints[index]:a.draft.method==='points'?
+        n===5?'All five marked':n===4?'Point 5 · Inside outline':'Click floor point '+(n+1)+' of 5':
         n<4?'Floor marks · Click '+('ABCD'[n])+' ('+n+'/4)':'All 4 corners marked';
       back.hidden=a.draft.automatic;back.disabled=!n;
-      jump.textContent=a.draft.automatic?'Review overlap':a.draft.counts.every(n=>n===4)?'Enter dimensions':'Alignment';
+      jump.textContent=a.draft.automatic||a.draft.method==='points'?'Review overlap':a.draft.counts.every(n=>n===4)?'Enter dimensions':'Alignment';
     }else if(shared){
-      progress.textContent='Shared floor plan active';
+      progress.textContent='Active pairs · '+linked.map(x=>x.ids.join(' + ')).join(', ');
       back.hidden=true;jump.textContent='Manage shared spots';
     }
     blocked.hidden=enabled||!plan.hidden;

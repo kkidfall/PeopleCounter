@@ -1,8 +1,8 @@
-People Counter 0.6.6   |   Test build
+People Counter 0.6.7   |   Test build
 
 On Windows stop any active feeds, choose Quit app in the old dashboard,
-then close the old windows and run the full 0.6.6 installer. Open People
-Counter 0.6.6 from the desktop or Start menu. Look for 0.6.6 and Windows
+then close the old windows and run the full 0.6.7 installer. Open People
+Counter 0.6.7 from the desktop or Start menu. Look for 0.6.7 and Windows
 inside the app and the Connected cameras picker. Windows now reads its
 own dashboard files and uses a private pipe for commands and previews.
 If the history is in use, quit the older counter before choosing Retry.
@@ -25,12 +25,28 @@ corners and choose Save area. Undo and Cancel apply to that camera.
 On Mac the named editing rows are below the native preview grid.
 
 For partial overlap, start two fixed views and choose Align cameras.
-Select Find overlap. Keep the shared floor clear while the app compares
+For different angles pick Match 5 points. Mark the same four points
+around the edge of the shared floor in order in each preview. Use the
+same detail inside the shape for point 5. Use Undo if the check fails.
+No printout or dimensions are needed.
+
+To try walking alignment, select Start walk before the show. Have one
+person walk a wide loop with turns in the shared patch for up to 30
+seconds. Keep feet in view. The app compares temporary positions in
+memory. Check the suggested map. If it fails, use Match 5 points.
+
+For a still scene select Find overlap. Keep the floor clear as it compares
 details. Check the outlines and click a floor detail inside either outline.
 The dot should land on the same point in both views. Check several places.
 If the match is correct, confirm and choose Use shared overlap. This
 creates a relative map only for that patch. Individual counts continue.
 Avoid walls, furniture and other surfaces above the floor.
+
+For three angles, save 1 + 2 then use Shared floor plan and Add camera
+pair to map 2 + 3. Use a fresh set of points for each patch. Both pairs
+can run at once. Up to 12 shared areas per camera include each pair's
+outer patch. Choose a saved pair to edit or unlink it. Read each estimate
+separately. Adding them together can double count visitors.
 
 For weak matches or measured dimensions choose Mark manually. Mark
 the same A, B, C, D floor rectangle in both views. Snapping can move

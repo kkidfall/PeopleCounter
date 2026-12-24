@@ -62,3 +62,7 @@ The desktop release client uses Python's standard library, the [GitHub Releases 
 ## Overlap proposals in 0.6.6
 
 The optional markerless alignment uses SIFT features, reciprocal descriptor matching and RANSAC homography estimation in the existing OpenCV package. It needs no additional model or service. Both workers exclude detected person boxes and compare two samples locally. The coordinator discards the temporary feature sets. Saving keeps the approved geometry, camera profile IDs and shared areas. No images or descriptors are included in the saved plan or count exports. A stationary surface can still be a wall or table. Verify the suggested floor patch in both views before use.
+
+## Walking and five-point alignment in 0.6.7
+
+The walk option reuses the packaged Intel detector and existing OpenCV and NumPy libraries. Each worker briefly compares box bottoms and heights. For up to 30 seconds the coordinator holds time-stamped positions in memory to fit and check a floor mapping. No face matching, persistent person identifiers, walking traces or camera images are added to the saved data. The five-point option checks the fifth location independently with the project's existing perspective transform. The saved plan contains only the two profile IDs, preview sizes, approved four-corner geometry, scale and areas. The offline test uses a moving crop of the existing public Oval Office photo. No new software or model is required.

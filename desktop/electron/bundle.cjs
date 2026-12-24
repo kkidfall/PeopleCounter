@@ -20,7 +20,7 @@ function loadBundle(root,version){
   const assets=new Map();
   if(config.version!==version||config.desktopProtocol!==2)throw Error('Mismatched shell version');
   for(const name of ['entry.py','github_updates.py','app.py','dashboard.py','monitor.py','workers.py','devices.py','windows_devices.py','fleet.py',
-                     'alignment.py','auto_align.py','web/index.html','web/panel.css','web/panel.js']){
+                     'alignment.py','auto_align.py','walk_align.py','web/index.html','web/panel.css','web/panel.js']){
     const bytes=fs.readFileSync(path.join(root,'app',name));
     if(createHash('sha256').update(bytes).digest('hex')!==config.payload[name])throw Error('Mixed package files');
     if(name.startsWith('web/'))assets.set(name,bytes);
