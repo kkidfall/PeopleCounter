@@ -1,0 +1,26 @@
+zone,direction,frame,uncertain,note
+aisle-west,enter,151,0,Left walker of trio reaches far edge
+aisle-west,enter,154,0,Middle walker
+aisle-west,enter,155,0,Right walker
+aisle-west,leave,218,0,Right walker clears near edge
+aisle-west,leave,224,0,Left walker near corner
+aisle-west,leave,225,0,Middle walker clears near edge
+aisle-east,enter,198,0,Left of three abreast beyond pole
+aisle-east,enter,204,0,Middle of leading row
+aisle-east,enter,207,0,Right of leading row
+aisle-east,enter,230,1,Following walker briefly hidden behind leading row
+aisle-east,enter,273,0,Last walker beside pole
+aisle-east,leave,282,0,Left of leading row
+aisle-east,leave,290,0,Middle of leading row
+aisle-east,leave,296,0,Right of leading row
+aisle-east,leave,338,1,Following walker near angled right corner with feet obscured
+aisle-east,leave,350,1,Last walker partly behind leader at near edge
+outdoor-opening,enter,149,0,Striped vest approaching from right
+outdoor-closing,enter,1036,0,Red top approaches cluster from front
+outdoor-closing,leave,1080,0,Red shoes moving toward aisle
+outdoor-closing,leave,1108,1,White short sleeves behind foreground passerby
+outdoor-closing,leave,1141,0,Dark top with bright bag
+outdoor-closing,leave,1184,0,White shirt left of cluster
+outdoor-closing,leave,1195,1,White shirt right of cluster with one shoe obscured
+indoor,enter,313,1,Suit crosses left side between machines behind placard
+indoor,leave,355,0,Same visible passage clears near edge

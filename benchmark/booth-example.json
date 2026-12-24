@@ -1,0 +1,10 @@
+{
+  "feeds": [
+    {
+      "id": 501,
+      "name": "Public booth example",
+      "source": ".local/caviar/OneShopOneWait1.mpg",
+      "zone": [720,540,"polygon",[[197,266],[326,266],[334,326],[189,326]],6]
+    }
+  ]
+}

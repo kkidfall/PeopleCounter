@@ -1,0 +1,9 @@
+split,clip,frames,enter,leave,notes
+dev,EnterExitCrossingPaths1,383,237,235,Dark clothing enters as light clothing leaves
+dev,OneLeaveShopReenter1,390,318,183,Light shirt returns after leaving
+dev,TwoEnterShop1,1645,504 509,1303 1312,Pair partly overlaps on return
+dev,OneStopNoEnter1,725,,,Parallel movement and stop outside only
+test,EnterExitCrossingPaths2,485,314,261,Opposite paths overlap outside
+test,OneLeaveShopReenter2,560,466,241,Ignore person walking across before return
+test,TwoEnterShop2,1605,449 455,1287 1296 1334 1393 1438,Two leave at left then three more to the right - final two partially occluded and timing uncertain
+test,TwoLeaveShop2,600,,284 294,Pair at left with bag

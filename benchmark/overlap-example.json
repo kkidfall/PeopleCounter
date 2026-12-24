@@ -1,0 +1,13 @@
+{
+  "feeds": [
+    {
+      "id": 503,
+      "name": "Overlapping trio",
+      "source": ".local/caviar/ThreePastShop1.mpg",
+      "booth": true,
+      "crowd": true,
+      "overlap": true,
+      "zone": [720,540,"polygon",[[197,266],[326,266],[334,326],[189,326]],4]
+    }
+  ]
+}

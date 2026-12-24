@@ -1,0 +1,132 @@
+People Counter 0.6.4   |   Private test build
+
+On Windows stop any active feeds, choose Quit app in the old dashboard,
+then close the old windows and run the full 0.6.4 installer. Open People
+Counter 0.6.4 from the desktop or Start menu. Look for 0.6.4 and Windows
+inside the app and the Connected cameras picker. Windows now reads its
+own dashboard files and uses a private pipe for commands and previews.
+If the history is in use, quit the older counter before choosing Retry.
+
+Connected cameras lists actual video inputs. Saved profiles lists settings.
+Camera diagnostics shows the number of sources from each Windows interface.
+A webcam may appear in multiple checks. USB numbers identify a product
+family. They may be identical on multiple cameras. A driver may only
+provide a generic name. Check the physical view before saving a profile.
+Select one or more checkboxes and choose Start selected. Check the preview
+for each physical camera before drawing. Device names may repeat. Stop a
+feed and use Rename camera to label its position. Use Refresh after plugging
+in or moving devices. Each profile keeps separate settings and history.
+After a driver or USB port change verify the picture and areas again.
+Use Single camera & demo for the animated test.
+
+Use Set main area or Add spot directly below a running preview. For an
+extra spot enter its name and choose Draw spot. Click at least three
+corners and choose Save area. Undo and Cancel apply to that camera.
+On Mac the named editing rows are below the native preview grid.
+
+Align cameras now shows only live, ready views. Match the model, device
+number and profile. Finish any open drawings first. Choose Mark floor
+corners, then mark the same A, B, C, D rectangle in each view. Optional
+corner snapping uses local image features and can move a click by up to
+nine preview pixels. Check the result and undo any misplaced marks.
+Only floor points common to both views work. Shared areas are edited in
+the shared floor plan while paired cameras continue counting.
+
+Windows and Mac open on the picker with in-app previews. On Linux choose
+Booth cameras to see the device picker. Linux opens http://127.0.0.1:8766/
+in a browser and uses separate local previews. No feed starts on launch.
+
+Windows and Mac can check private GitHub Releases. This starts off.
+In Updates, confirm kkidfall/PeopleCounter and open How to authorize
+GitHub. Use an existing fine-grained token with read-only Contents access
+for just that repository. The app reads only the named generic credential
+from Windows Credential Manager or Mac Keychain when you connect. Never
+send tokens in chat. Use Connect and check to turn on checks at launch and
+every six hours. Only GitHub release metadata and files use the network.
+Install and restart requires confirmation with all feeds and schedules
+stopped. Disconnect turns off checks and removes the cached installer.
+See GITHUB-UPDATES.md for the exact release and setup requirements.
+
+To install updates from disk, choose Install from a local file in Updates.
+For a later build, stop all sessions and disable schedules. Select Updates,
+paste a SHA-256 from an independent trusted source and select the newer
+PeopleCounter-X.Y.Z-win-x64.exe or the original Mac ZIP. Confirm to install
+and restart. On Mac, keep the app in a writable local folder. The previous
+app stays in a nearby backup folder. A matching hash alone cannot establish
+who sent the installer. Do not run an update if the source is uncertain.
+
+For separate entrances, use the camera monitor. Select each
+stopped camera and choose Camera quality. Start with 1080p and Enhanced.
+Save quality and start the feed. Check the received size and processed
+frame rate. 4K requests 3840 x 2160 from a camera that supports it.
+Enhanced detects on four overlapping source sections. Full pixel scan
+checks native tiles and can be too slow for live groups. Preview positions
+use up to 960 x 540. Verify all areas after changing resolution.
+
+Under Monitoring spots enter an opening name, choose Opening line, click
+both ends of that entrance, then click INSIDE the booth. Check the IN arrow
+and save. Each opening must belong to just one camera. Opening lines today
+adds those named lines across local booth cameras. It includes earlier
+sessions and retired lines today. It counts trips, including repeat visits.
+Use the alignment wizard only for two views of the same complete area.
+
+The video labels show each area's name and current In and Out totals.
+Choose Expand on Mac or Windows. Restore on Windows or Show controls on
+Mac returns to the original view. Other feeds keep counting. On Linux
+drag a preview window edge to resize it. Use Hide labels on Windows or Mac
+or press L with the preview focused to toggle labels
+without stopping any counters.
+
+1. Try Start demo. The two moving figures are synthetic. For real video,
+   stop the demo, choose Local camera and click Start camera. Grant camera
+   access only if desired. A running preview stays on screen until Stop,
+   Quit or input failure. Camera frames are never sent to the browser.
+2. The green boundary is the primary area. Use Edit primary to click new
+   corners, then Save spot. Dragging a rectangle also replaces this area.
+3. Under Monitoring spots, type a name and choose Add spot. Click at least
+   three corners on that camera's picture and choose Save spot. Repeat for
+   up to eleven extra polygons. Use Undo corner or Cancel as needed.
+   Each spot has its own in/out totals. Use Spot history and the area menu
+   on Foot traffic. Remove retires that spot but keeps earlier totals.
+4. Click a person to follow their temporary track. Clear follow deselects.
+   The preview also supports P for primary, N for a new spot, Backspace
+   for undo and Enter to save. Click the preview to give it keyboard focus.
+5. For simultaneous feeds, stop the single session and choose Booth cameras.
+   Choose the cameras and click Start selected. Use the individual cards
+   to manage each camera. Stop all ends all booth sessions.
+   Eight slots are available. Actual capacity depends on the computer.
+   Stop all feeds before switching modes. Unavailable devices can fail.
+6. Quit app shuts down all counters. Closing the Windows or Mac window quits.
+   Closing a browser tab leaves the app running on Linux.
+
+7. In Booth cameras, start two views and choose Align cameras. Select
+   the clearest as primary. Mark the SAME four corners of a rectangle
+   on the floor in both previews. Follow A, B, C, D around its perimeter
+   in physical order, even if the second picture is reversed. Enter width
+   A to B and depth B to C in cm. Check both projected outlines. Click the
+   floor plan to add shared spots. Changing the plan opens a new shared
+   session. Preview labels show local observations. See Shared booth
+   estimate below for combined counts and uncertain groups. Both cameras
+   must run. Unlink and recalibrate after any camera or device change.
+8. Select Schedule for each camera. Pick days, hours and optional first
+   and last start dates. Save hours, stop any manual session, then Enable
+   schedule. A shift already in progress starts immediately. Earlier end
+   times run overnight. Keep the computer awake and the app open. Each
+   launch starts with schedules off. Stopping skips the rest of a shift.
+   Disable schedules before changing modes.
+9. Export counts prepares CSV or JSON by session or interval. Choose
+   selected or all locations in this mode and optional dates. Save file
+   or Copy report. Names and times are included. Check before sharing.
+   Interval exports omit empty times. Session exports include uncertainty.
+   Shared estimates appear once in all-camera reports.
+
+Counts measure crossings. A person can visit multiple spots and can count
+in more than one overlapping view. Never sum them to estimate unique people.
+The ready-made booth slots use independent full-frame feeds. Advanced crops,
+file-defined pairs and files are documented in TRACKING.md and MULTI.md.
+Stop and restart after setup if you want a session without setup counts.
+
+These are private test builds. Camera drivers, permissions and codec support
+vary. History survives removal and lives in PeopleCounter under LOCALAPPDATA
+on Windows, Library/Application Support on macOS, or XDG_STATE_HOME on Linux
+(default ~/.local/state). Keep the installation together. Do not distribute.

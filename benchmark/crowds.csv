@@ -1,0 +1,9 @@
+split,clip,start,end,enter,leave,notes
+fresh,ShopAssistant1,1390,1590,1465 1488 1496,1499 1524 1532,Staggered trio. Light shirt near front edge
+fresh,ShopAssistant2,3380,3600,3455 3494 3498,3484 3527 3534,Single and tightly overlapping pair
+fresh,TwoLeaveShop1,0,180,78,112,Single control
+fresh,TwoEnterShop3,0,200,,,Empty booth control
+reuse,TwoEnterShop1,1280,1470,1357 1366,1397 1404,Overlapping pair. Front feet near edge
+reuse,TwoEnterShop2,230,480,288 334 340 398,324 380 385 432,Single then pair then opposing walker emerging behind them
+reuse,TwoEnterShop2,1280,1460,1340 1350,1384 1392,Red and dark pair
+reuse,TwoLeaveShop2,275,450,338 342,376 381,Closely aligned feet uncertain

@@ -1,0 +1,66 @@
+{
+  "windows": [
+    {
+      "file": "python-3.11.9-embed-amd64.zip",
+      "url": "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
+      "sha256": "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
+    },
+    {
+      "file": "numpy-1.26.4-cp311-cp311-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/3f/6b/5610004206cf7f8e7ad91c5a85a8c71b2f2f8051a0c0c4d5916b76d6cbb2/numpy-1.26.4-cp311-cp311-win_amd64.whl",
+      "sha256": "cd25bcecc4974d09257ffcd1f098ee778f7834c3ad767fe5db785be9a4aa9cb2"
+    },
+    {
+      "file": "opencv_python-4.11.0.86-cp37-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/a4/7d/f1c30a92854540bf789e9cd5dde7ef49bbe63f855b85a2e6b3db8135c591/opencv_python-4.11.0.86-cp37-abi3-win_amd64.whl",
+      "sha256": "085ad9b77c18853ea66283e98affefe2de8cc4c1f43eda4c100cf9b2721142ec"
+    },
+    {
+      "file": "openvino-2025.1.0-18503-cp311-cp311-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/19/7c/5154a7c0977c87bd49016ca9832b56b05a694dd618eeee3ff2f6a78ac58c/openvino-2025.1.0-18503-cp311-cp311-win_amd64.whl",
+      "sha256": "a58dcd786287fb506f87f622f21df88df7e569970e69896dfb2aeba805a47290"
+    },
+    {
+      "file": "openvino_telemetry-2025.1.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/3e/cd/f26e5c79f5dcc64359d489c9b8e468658474dc8a6cd579d8873ad2348d0e/openvino_telemetry-2025.1.0-py3-none-any.whl",
+      "sha256": "5bee18ce3bc8f287def5bfa4c73205417d4c5f281da6932486c2877558c712b3"
+    },
+    {
+      "file": "packaging-24.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/88/ef/eb23f262cca3c0c4eb7ab1933c3b1f03d021f2c48f54763065b6f0e321be/packaging-24.2-py3-none-any.whl",
+      "sha256": "09abb1bccd265c01f4a3aa3f7a7db064b36514d2cba19a2f694fe6150451a759"
+    }
+  ],
+  "linux": [
+    {
+      "file": "cpython-3.11.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "5f30d27b1b62ad31d6a229d8da25a8d331fecde5ee64f8aef0ed53be0dadd0a3"
+    },
+    {
+      "file": "numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/3a/d0/edc009c27b406c4f9cbc79274d6e46d634d139075492ad055e3d68445925/numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "666dbfb6ec68962c033a450943ded891bed2d54e6755e35e5835d63f4f6931d5"
+    },
+    {
+      "file": "opencv_python-4.11.0.86-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/2c/8b/90eb44a40476fa0e71e05a0283947cfd74a5d36121a11d926ad6f3193cc4/opencv_python-4.11.0.86-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "6b02611523803495003bd87362db3e1d2a0454a6a63025dc6658a9830570aa0d"
+    },
+    {
+      "file": "openvino-2025.1.0-18503-cp311-cp311-manylinux2014_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/05/47/5ee49f0e00976c252fceef4653ff39eaf1a8432c1e6e5396d221c8d548cc/openvino-2025.1.0-18503-cp311-cp311-manylinux2014_x86_64.whl",
+      "sha256": "aa3135ba237aafcaffd65b9df3f4386ce6ac6dbcf25a3dcdc4b3a3963532c327"
+    },
+    {
+      "file": "openvino_telemetry-2025.1.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/3e/cd/f26e5c79f5dcc64359d489c9b8e468658474dc8a6cd579d8873ad2348d0e/openvino_telemetry-2025.1.0-py3-none-any.whl",
+      "sha256": "5bee18ce3bc8f287def5bfa4c73205417d4c5f281da6932486c2877558c712b3"
+    },
+    {
+      "file": "packaging-24.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/88/ef/eb23f262cca3c0c4eb7ab1933c3b1f03d021f2c48f54763065b6f0e321be/packaging-24.2-py3-none-any.whl",
+      "sha256": "09abb1bccd265c01f4a3aa3f7a7db064b36514d2cba19a2f694fe6150451a759"
+    }
+  ]
+}

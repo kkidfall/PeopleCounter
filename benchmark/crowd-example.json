@@ -1,0 +1,12 @@
+{
+  "feeds": [
+    {
+      "id": 502,
+      "name": "Public crowd example",
+      "source": ".local/caviar/ShopAssistant1.mpg",
+      "booth": true,
+      "crowd": true,
+      "zone": [720,540,"polygon",[[197,266],[326,266],[334,326],[189,326]],4]
+    }
+  ]
+}

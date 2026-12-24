@@ -1,0 +1,8 @@
+split,clip,frames,enter,leave,notes
+dev,EnterExitCrossingPaths1,383,299,331,Right to left near bottom edge
+dev,OneLeaveShopReenter1,390,,,Turns around before reaching the booth
+test,ThreePastShop1,1650,1151 1156 1160 1336 1594,30 49 1187 1191 1195 1362 1626,Two start inside. Overlapping trio later walks right to left then two singles. Edge straddling uncertain
+test,OneShopOneWait1,1377,402 430 459 699 1152,464 486 736 1180 1187,Person waiting near back edge remains inside. Light passer on front edge is uncertain
+test,OneStopMoveNoEnter2,1035,661,924,Single slow approach and stop
+validation,ThreePastShop2,1521,304 532 541 549 552,338 570 581 586 589,Single then three abreast and one opposing along back edge. Partial occlusion
+validation,OneStopMoveEnter1,1590,115 340 370 380 458 471 574 925 932 943 984 992 1419,163 416 424 452 513 524 610 968 976 986 1027 1045 1459,Intersecting groups and pauses. Frontmost blue pedestrian outside. Near-edge feet around 960 uncertain

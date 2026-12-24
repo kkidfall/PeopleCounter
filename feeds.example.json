@@ -1,0 +1,11 @@
+{
+  "feeds": [
+    {"id": 1, "name": "Main entrance", "source": 0,
+     "zone": [960, 540, "polygon", [[165,155],[700,125],[815,420],[170,450]], 6]},
+    {"id": 2, "name": "Shop floor", "source": 1,
+     "zone": [960, 540, 150, 110, 800, 460, 6]}
+  ],
+  "routes": [
+    {"source": 1, "target": 2, "minimum": 1.5, "maximum": 7.0}
+  ]
+}

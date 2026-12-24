@@ -1,0 +1,242 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {createHash}=require('node:crypto');
+const {decoder,gesture,newer,verify}=require('../desktop/electron/protocol.cjs');
+
+function packet(slot,run,jpeg,labels=[]){
+  const meta=Buffer.from(JSON.stringify(labels));
+  const header=Buffer.alloc(20);
+  header.writeUInt32BE(slot);
+  header.writeBigUInt64BE(BigInt(run),4);
+  header.writeUInt32BE(jpeg.length,12);
+  header.writeUInt32BE(meta.length,16);
+  return Buffer.concat([header,meta,Buffer.from(jpeg)]);
+}
+test('a split handshake and fragmented and consecutive frames preserve slot, session and label',()=>{
+  let started=0;
+  const frames=[], send=decoder(()=>started++,frame=>frames.push(frame));
+  const labels=[{name:'Côté C',entered:2,left:1}];
+  const data=Buffer.concat([Buffer.from('PC_DESKTOP_2\n'),packet(2,3,[1,2],labels),packet(1,8,[3]),packet(2,3,[])]);
+  for(let i=0;i<55;i++)send(data.subarray(i,i+1));
+  send(data.subarray(55));
+  assert.equal(started,1);
+  assert.deepEqual(frames.map(f=>[f.slot,f.run,Array.from(f.jpeg)]),[[2,3,[1,2]],[1,8,[3]],[2,3,[]]]);
+  assert.deepEqual(frames[0].labels,labels);
+});
+test('invalid handshakes, out-of-range sessions and oversized frames fail closed',()=>{
+  const decode=()=>decoder(()=>{},()=>assert.fail('unexpected image'));
+  assert.throws(()=>decode()(Buffer.from('PC_READY\nold dashboard')),/Unexpected/);
+  const huge=packet(0,1,[]);
+  huge.writeUInt32BE(3000000,12);
+  for(const frame of [huge,packet(1,0,[]),packet(33,1,[]),packet(1,5,[],Array(13).fill({}))]){
+    const send=decode();
+    send(Buffer.from('PC_DESKTOP_2\n'));
+    assert.throws(()=>send(frame),/Invalid/);
+  }
+});
+test('only normalized coordinates and supported keys cross the input pipe',()=>{
+  assert.ok(gesture([0,8,'mouse',0,0,1,1]));
+  assert.ok(gesture([3,7,'key',112]));
+  for(const bad of [[2,8,'mouse',0,0,1,1.2],[1,0,'key',13],[0,1,'exec','cmd'],[1,5,'key',0],null,{}])
+    assert.equal(gesture(bad),false);
+});
+test('only a strictly newer Windows x64 release filename is permitted',()=>{
+  const parse=v=>newer('PeopleCounter-'+v+'-win-x64.exe','0.6.0');
+  assert.equal(parse('0.10.2'),'0.10.2');
+  assert.equal(parse('1.0.0'),'1.0.0');
+  for(const bad of ['0.5.12','0.6.0','test','0.06.1','1/0.1','1.2.3.bat','..'])assert.throws(()=>parse(bad));
+  assert.throws(()=>newer('PeopleCounter-1.0.0-win-x64.exe.bat','0.6.0'));
+});
+test('local update verifies digest and MZ marker without running any installer',async t=>{
+  const dir=fs.mkdtempSync(path.join(__dirname,'tmp-update-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'dummy.bin');
+  const data=Buffer.from('MZ test data only');
+  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+  fs.writeFileSync(file,data);
+  await verify(file,hash(data).toUpperCase());
+  await assert.rejects(verify(file,'12345'));
+  fs.appendFileSync(file,'tampered');
+  await assert.rejects(verify(file,hash(data)));
+  fs.writeFileSync(file,'other');
+  await assert.rejects(verify(file,hash('other')));
+});
+
+const {EventEmitter}=require('node:events');
+const vm=require('node:vm');
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+async function startShell(hasBridge) {
+  // Use the actual project main process script with OS, Electron and child
+  // process calls replaced. No executable, webcam, web request or installer.
+  const app=new EventEmitter(), ipcMain=new EventEmitter(),child=new EventEmitter();
+  const result={windows:[],children:[],errors:[],previews:[]};
+  const noop=()=>{};
+  Object.assign(app,{getVersion:()=> '0.6.2',getPath:()=>'/app',setPath:noop,commandLine:{appendSwitch:noop},
+    setAppUserModelId:noop,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),
+    exit:code=>{result.exit=code;}});
+  ipcMain.handle=(name,callback)=>{if(name==='counter-request')result.requestApi=callback;if(name==='github')result.github=callback;};
+  Object.assign(child,{stdin:Object.assign(new EventEmitter(),{writable:true,end:noop}),stdout:new EventEmitter()});
+  child.stdin.write=(line,cb)=>{
+    const {seq,path}=JSON.parse(line);
+    const data=path==='/state'?{embedded:true,native:true,devicePicker:true,boothSwitch:true}:{};
+    const payload=Buffer.from(JSON.stringify({status:200,data}));
+    const header=Buffer.alloc(20);
+    header.writeUInt32BE(0xffffffff);header.writeBigUInt64BE(BigInt(seq),4);header.writeUInt32BE(payload.length,12);
+    queueMicrotask(()=>child.stdout.emit('data',Buffer.concat([header,payload])));
+    cb();
+  };
+  class Window extends EventEmitter {
+    constructor(opts){
+      super();this.opts=opts;
+      const session=Object.assign(new EventEmitter(),{
+        protocol:{handle:(scheme,serve)=>{result.scheme=scheme;}},setPermissionCheckHandler:noop,setPermissionRequestHandler:noop,
+        webRequest:{onBeforeRequest:f=>{result.request=f;}}});
+      this.webContents=Object.assign(new EventEmitter(),{session,
+        getURL:()=>this.url,executeJavaScript:async()=>hasBridge,
+        setWindowOpenHandler:f=>{result.popup=f;},send:(kind,data)=>result.previews.push({kind,data})});
+      result.windows.push(this);
+    }
+    isDestroyed(){return false;}
+    setTitle(title){this.title=title;}
+    show(){this.visible=true;}
+    async loadURL(url){this.url=url;this.webContents.emit('did-finish-load');}
+  }
+  const bindings={
+    'node:fs':{mkdirSync:noop},
+    './bundle.cjs':{...require('../desktop/electron/bundle.cjs'),loadBundle:()=>noop},
+    electron:{app,ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:Window,dialog:{showErrorBox:(_title,error)=>result.errors.push(error)},Menu:{setApplicationMenu:noop}},
+    'node:child_process':{spawn:(program,args,options)=>{result.children.push({program,args,options});
+      if(!args.includes('--electron-window')){
+        const helper=new EventEmitter();
+        helper.stdout=Object.assign(new EventEmitter(),{setEncoding:noop});
+        helper.kill=noop;
+        queueMicrotask(()=>{
+          helper.stdout.emit('data','{"percent":5}\n{"repo":"test/');
+          helper.stdout.emit('data','counter","version":"0.6.3"}\n');
+          helper.emit('close',0);
+        });
+        return helper;
+      }
+      return child;}},
+    './protocol.cjs':require('../desktop/electron/protocol.cjs')
+  };
+  const main=path.resolve(__dirname,'../desktop/electron/main.cjs');
+  vm.runInNewContext(fs.readFileSync(main,'utf8'),{
+    __dirname:path.dirname(main),require:name=>bindings[name]||require(name),
+    clearTimeout:noop,setTimeout:()=>({unref:noop}),process:{execPath:'/app/People Counter.exe',env:{}}});
+  await tick();
+  assert.equal(result.windows.length,1);
+  assert.equal(result.children.length,1);
+  assert.equal(result.windows[0].url,undefined);
+  result.send=bytes=>child.stdout.emit('data',bytes);
+  result.send(Buffer.from('PC_DESKTOP_2\n'));
+  await tick();
+  return result;
+}
+test('desktop uses one window, waits for private engine, and sends all three previews to it',async()=>{
+  const shell=await startShell(true);
+  const [win]=shell.windows,[engine]=shell.children;
+  assert.equal(engine.args.at(-1),'--electron-window');
+  assert.equal(engine.options.windowsHide,true);
+  assert.deepEqual(Array.from(engine.options.stdio),['pipe','pipe','ignore']);
+  assert.equal(win.url,'people-counter://desktop/?mode=booths');
+  assert.equal(shell.scheme,'people-counter');
+  shell.request({url:'http://127.0.0.1:8766/?mode=booths'},r=>assert.ok(r.cancel));
+  assert.match(win.title,/0\.6\.2/);
+  assert.ok(win.visible);
+  assert.equal(shell.popup().action,'deny');
+  assert.ok(win.opts.webPreferences.sandbox);
+  assert.equal(win.opts.webPreferences.nodeIntegration,false);
+  shell.request({url:'https://example.invalid/'},r=>assert.ok(r.cancel));
+  for(let i=1;i<=3;i++)shell.send(packet(i,12+i,[i]));
+  assert.deepEqual(shell.previews.map(p=>p.data.slot),[1,2,3]);
+  assert.equal(shell.windows.length,1);
+  assert.equal(shell.errors.length,0);
+});
+test('broken desktop bridge stops before showing an unusable browser page',async()=>{
+  const shell=await startShell(false);
+  assert.ok(!shell.windows[0].visible);
+  assert.match(shell.errors[0],/embedded preview/);
+  assert.equal(shell.exit,1);
+});
+
+test('private transport rejects old hub, foreign origins, arbitrary methods and renderer update shutdown',async()=>{
+  const {channel}=require('../desktop/electron/protocol.cjs');
+  const {allowed}=require('../desktop/electron/bundle.cjs');
+  const backend=channel({stdin:{writable:true,write:()=>assert.fail('unexpected write')}},()=>{},()=>{});
+  for(const url of ['http://127.0.0.1:8766/','http://localhost:8766/?mode=booths',
+    'people-counter://desktop/../entry.py','people-counter://desktop/app/entry.py','file:///tmp/index.html']){
+    assert.equal(allowed(url),false);
+    await assert.rejects(backend.send('booths',url));
+  }
+  await assert.rejects(backend.send('single','/prepare-update',{confirm:'update'}));
+  await assert.rejects(backend.send('single','/state',{}));
+  await assert.rejects(backend.send('booths','/start'));
+  await assert.rejects(backend.send('other','/state'));
+  for(const asset of ['','?mode=booths','panel.css','panel.js'])assert.ok(allowed('people-counter://desktop/'+asset));
+});
+
+test('private reply can span reads between JPEGs, including a large report',()=>{
+  const seq=[];
+  const decode=decoder(()=>seq.push('ready'),frame=>seq.push(frame.slot),
+    (id,value)=>seq.push([id,value.status,value.data.content.length]));
+  const header=Buffer.alloc(20);
+  const data=Buffer.from(JSON.stringify({status:200,data:{content:'a'.repeat(1000000)}}));
+  header.writeUInt32BE(0xffffffff);header.writeBigUInt64BE(9n,4);header.writeUInt32BE(data.length,12);
+  const batch=Buffer.concat([Buffer.from('PC_DESKTOP_2\n'),packet(1,1,[0]),header,data,packet(2,2,[1])]);
+  for(let i=0;i<batch.length;i+=257)decode(batch.subarray(i,i+257));
+  assert.deepEqual(seq,['ready',1,[9,200,1000000],2]);
+});
+
+test('installed UI is read locally and checked before any navigation',async t=>{
+  const {loadBundle,home}=require('../desktop/electron/bundle.cjs');
+  const dir=fs.mkdtempSync(path.join(__dirname,'tmp-shell-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(dir,'resources','app'),{recursive:true});
+  fs.mkdirSync(path.join(dir,'app','web'),{recursive:true});
+  const payload={};
+  const config=path.join(dir,'resources','app','package.json');
+  for(const name of ['github_updates.py','app.py','entry.py','dashboard.py','monitor.py','workers.py','devices.py','windows_devices.py','fleet.py',
+    'web/index.html','web/panel.css','web/panel.js']){
+    const file=['entry.py','github_updates.py'].includes(name)?'desktop/'+name:name;
+    const bytes=fs.readFileSync(path.join(__dirname,'..',file));
+    fs.writeFileSync(path.join(dir,'app',name),bytes);
+    payload[name]=createHash('sha256').update(bytes).digest('hex');
+  }
+  fs.writeFileSync(config,JSON.stringify({payload,version:'0.6.2',desktopProtocol:2}));
+  const serve=loadBundle(dir,'0.6.2');
+  const html=serve({url:home+'?mode=booths',method:'GET'});
+  assert.match(html.headers.get('content-security-policy'),/connect-src 'none'/);
+  assert.match(await html.text(),/id="screens"/);
+  assert.equal(serve({url:home+'panel.css',method:'GET'}).status,200);
+  assert.equal(serve({url:home+'panel.js',method:'POST'}).status,404);
+  assert.equal(serve({url:'http://127.0.0.1:8766/',method:'GET'}).status,404);
+  assert.throws(()=>loadBundle(dir,'0.6.1'),/Mismatched/);
+  fs.writeFileSync(path.join(dir,'app','web','index.html'),'Choose a camera card and start each feed');
+  assert.throws(()=>loadBundle(dir,'0.6.2'),/Mixed/);
+  assert.doesNotMatch(await serve({url:home,method:'GET'}).text(),/Choose a camera card/);
+});
+
+test('only the main window can request GitHub checks and native helper commands are fixed',async()=>{
+  const shell=await startShell(true);
+  const wc=shell.windows[0].webContents;
+  wc.mainFrame={url:shell.windows[0].url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  assert.ok((await shell.github({...event,senderFrame:{}},'check')).error);
+  for(const args of [['prepare'],['check','extra'],['connect','https://example.com'],['install','x.exe'],['other']])
+    assert.ok((await shell.github(event,...args)).error);
+  assert.equal(shell.children.length,1);
+  const result=await shell.github(event,'connect','test/counter');
+  assert.equal(result.repo,'test/counter');
+  assert.equal(shell.children.length,2);
+  const child=shell.children[1];
+  assert.equal(child.options.windowsHide,true);
+  assert.equal(child.args.at(-4),'/app/app/github_updates.py');
+  assert.deepEqual(Array.from(child.args.slice(-3)),['connect','0.6.2','test/counter']);
+  assert.equal(shell.previews.at(-1).kind,'update-progress');
+  assert.equal(shell.previews.at(-1).data,5);
+});

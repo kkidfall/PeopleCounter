@@ -1,0 +1,25 @@
+{
+  "feeds": [
+    {
+      "id": 601, "name": "Booth left", "source": ".local/example-left.avi",
+      "booth": true, "crowd": true, "overlap": true, "tracker": "classic",
+      "floor": {
+        "size": [720,540],
+        "image": [[197,266],[326,266],[334,326],[189,326]],
+        "cm": [[0,0],[300,0],[300,150],[0,150]],
+        "boundary_cm": [[0,0],[300,0],[300,150],[0,150]], "margin_cm": 8
+      }
+    },
+    {
+      "id": 602, "name": "Booth right", "source": ".local/example-right.avi",
+      "booth": true, "crowd": true, "overlap": true, "tracker": "classic",
+      "floor": {
+        "size": [720,540],
+        "image": [[522,266],[393,266],[385,326],[530,326]],
+        "cm": [[0,0],[300,0],[300,150],[0,150]],
+        "boundary_cm": [[0,0],[300,0],[300,150],[0,150]], "margin_cm": 8
+      }
+    }
+  ],
+  "agreement": [{"name":"Demo footprint","cameras":[601,602],"seconds":0.8,"radius_cm":75,"boundary_match":true,"policy":"guarded"}]
+}

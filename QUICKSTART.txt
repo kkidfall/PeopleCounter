@@ -1,0 +1,33 @@
+Current installer and app builds are under dist/0.6.4. See INSTALL.md.
+For Windows open PeopleCounter-0.6.4-win-x64.exe and start People Counter
+0.6.4. Quit the older dashboard before opening the new app. The top bar
+should read 0.6.4 and Windows. Use the Connected cameras checkboxes.
+For automatic private GitHub updates, see GITHUB-UPDATES.md. Checks start off.
+The earlier standalone development workflow below uses separate windows.
+
+People Counter | Local test build
+
+Extract the whole folder to a writable location and keep its contents together.
+On Windows open PeopleCounter.exe. On Linux run ./PeopleCounter from the folder.
+Keep the console open. The dashboard opens in your browser at http://127.0.0.1:8765/
+If it does not open, enter that address on this computer.
+
+Choose Demo and Start. Two simulated people move back and forth. Stop the demo
+before selecting Local camera. Grant camera access if prompted. Use Add location
+to give a camera index its own label and saved counting area.
+
+Draw a rectangle on the desktop video. Keep people's feet visible on both sides.
+R clears the desktop totals. Changing the rectangle also resets desktop totals.
+Dashboard totals accumulate until Stop. For a clean session, Stop and Start again.
+Press Q in the video window or Stop in the dashboard to finish a session.
+Closing the browser does not stop capture. Stop first, then Ctrl+C in the console.
+
+The dashboard is available only on this computer. No video is served or saved.
+Use on a trusted single-user computer. Counts persist in PeopleCounter under
+%LOCALAPPDATA% on Windows or $XDG_STATE_HOME (default ~/.local/state) on Linux.
+
+Multi-feed options
+Launch with --demo for simulated computers without video, or --feeds followed
+by a local JSON configuration path for concurrent workers. See MULTI.md.
+Use --edit for optional local feed windows. Press P, click polygon corners,
+and press Enter to save. Backspace undoes a corner and P cancels.

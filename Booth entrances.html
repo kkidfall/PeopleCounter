@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Booth coverage · 20 × 60 ft</title>
+<style>
+*{box-sizing:border-box}body{background:#eff3f1;color:#18333c;font:15px/1.46 system-ui,sans-serif;margin:0}main{max-width:1130px;margin:auto;padding:24px}h1{font-size:29px;letter-spacing:-1px;line-height:1.2;margin:5px 0 8px}p{margin:6px 0 12px}header,.line{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+header{margin-bottom:10px}header p,.hint{color:#52676d;font-size:14px}small{font-weight:700;color:#147564;letter-spacing:1.4px}button,select,input{font:inherit;accent-color:#147564;border:1px solid #bbcfcb;background:white;border-radius:8px;padding:6px 10px;color:inherit}button,select{cursor:pointer}svg{display:block;width:100%;border-radius:16px;background:#132934}svg text{fill:#edf9fc;font-size:14px;text-anchor:middle}svg .minor{font-size:12px;fill:#bdd0d4}svg .dim{stroke:#4d6975}
+.options,article{background:white;border:1px solid #d3dfda;border-radius:14px;padding:14px 18px;margin-top:14px}.options label{display:flex;align-items:center;gap:8px}input[type=number]{width:76px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}h2{font-size:17px;margin:0;display:flex;align-items:center;gap:8px}h2 span{display:inline-grid;place-items:center;color:#142a30;width:28px;height:28px;border-radius:8px}article label{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-top:10px;font-size:14px}
+input[type=range]{display:block;width:100%;margin:4px 0;padding:0}article strong{display:block;padding:7px 10px;margin:9px 0 6px;color:#116650;background:#e0f5ed;border-radius:6px;font-size:14px}article strong.bad{background:#fff0de;color:#8c4119}article p{font-size:14px;margin:5px 0}.note{font-size:14px;color:#495e63;margin:14px 2px}b{font-variant-numeric:tabular-nums}
+@media(max-width:780px){.grid{grid-template-columns:1fr}main{padding:12px}.line{gap:10px}}@media print{body{background:white}*{print-color-adjust:exact}main{padding:0}button{display:none}article{break-inside:avoid}}
+</style></head><body><main>
+<header><div><small>FIELD PLAN &nbsp; / &nbsp; 60 × 20 FT</small><h1>Three views of the open floor</h1>
+<p>Concept based on the supplied rendering. Confirm the gaps and available mounts on site.</p></div><button id="reset">Reset estimates</button></header>
+<svg id="map" viewBox="0 0 1060 456" role="img" aria-label="Estimated plan of three exterior crossing lines, a rear opening to check and three wall-mounted cameras"></svg>
+<div class="line options"><label>Mount height, ft <input id="height" type="number" min="7" max="25" value="10" step=".5"></label>
+<label>FOV rating <select id="rating"><option value="d">Diagonal · 16:9</option><option value="h">Horizontal</option></select></label>
+<label>Walk space on each side, ft <input id="space" type="number" min=".5" max="5" step=".5" value="2"></label></div>
+<div class="grid" id="cards"></div>
+<p class="note"><b>How to read this plan.</b> The shaded wedges connect each camera to its assigned crossing line. They show aim, not the full image. Dashed outlines include space to track someone before and after crossing. Position is measured from the left along the front wall for A and B and from the back for C. Use each physical opening once. Check the rear gap and spaces beside the island for other routes.</p>
+<p class="note"><b>Check before mounting.</b> For each camera the calculator searches whole-degree pan and tilt angles to fit a 6 ft tall walker across the estimated opening and the walk space. Angles are relative to the wall normal and horizontal. This is a straight-line 16:9 lens model. The fit does not account for distortion, cropping, hidden feet, people blocking one another, displays or stand placement. Verify all edges with a walk test in both directions, alone and in groups.</p>
+<script>
+const $=id=>document.getElementById(id), rad=a=>a*Math.PI/180;
+const specs=[
+ {title:'Front left',color:'#58dfb9',a:0,b:12,wall:12,edge:20,start:14,max:37,angle:90,note:'Aim left, between the end wall and the island. Check the island corner.'},
+ {title:'Front right',color:'#ffc079',a:28,b:46,wall:12,edge:20,start:24,max:37,angle:90,note:'Aim right past the island. Keep the stand and the near end of the display clear.'},
+ {title:'Right side',color:'#87c6ff',a:4,b:15,wall:38,edge:60,start:9,max:12,angle:70,note:'Aim across the carpet between the two right-hand displays. Check the rear gap separately.'}
+];
+const clamp=(id,lo,hi)=>Math.min(hi,Math.max(lo,Number($(id).value)));
+function fit(pos,g,height,space) {
+ let best={required:181};
+ for(let pan=-80;pan<=80;pan++){
+  const c=Math.cos(rad(pan)),s=Math.sin(rad(pan)),corners=[];
+  for(const along of [g.a-pos,g.b-pos]) for(const d of [g.edge-g.wall-space,g.edge-g.wall+space])
+    for(const drop of [height-6,height]) corners.push([along*c-d*s,along*s+d*c,drop]);
+  for(let tilt=5;tilt<=75;tilt++){
+   const co=Math.cos(rad(tilt)),si=Math.sin(rad(tilt));let t=0;
+   for(const [x,y,h] of corners){
+    const depth=y*co+h*si;
+    if(depth<=0){t=Infinity;break;}
+    t=Math.max(t,Math.abs(x)/depth,Math.abs(h*co-y*si)*16/9/depth);
+   }
+   const required=2*Math.atan(t*($('rating').value==='d'?Math.hypot(16,9)/16:1))*180/Math.PI;
+   if(required<best.required) best={required,pan,tilt};
+  }
+ }
+ return best;
+}
+function init(){
+ $('cards').innerHTML=specs.map((g,i)=>'<article><h2><span style="background:'+g.color+'">'+'ABC'[i]+'</span>'+g.title+'</h2>'+
+  '<label>Lens rating <select id="f'+i+'">'+[65,70,78,90,100,110].map(v=>'<option value="'+v+'" '+(g.angle===v?'selected':'')+'>'+v+'°</option>').join('')+'</select></label>'+
+  '<label for="p'+i+'">Mount position <b id="m'+i+'"></b></label><input aria-label="'+g.title+' mount position" id="p'+i+'" type="range" min="1" max="'+g.max+'" step=".5" value="'+g.start+'">'+
+  '<strong id="result'+i+'"></strong><p id="aim'+i+'"></p><p class="hint">'+g.note+'</p></article>').join('');
+ draw();
+}
+function draw(){
+ const height=clamp('height',7,25),space=clamp('space',.5,5);
+ const X=x=>68+15*x,Y=y=>75+15*y;
+ let shapes='';
+ function rect(x,y,w,h,color,r=0){shapes+='<rect x="'+X(x)+'" y="'+Y(y)+'" width="'+15*w+'" height="'+15*h+'" rx="'+r+'" fill="'+color+'"/>';}
+ function txt(x,y,v,cls=''){shapes+='<text class="'+cls+'" x="'+X(x)+'" y="'+Y(y)+'">'+v+'</text>';}
+ function line(a,b,c,d,stroke,weight,dash=''){shapes+='<line x1="'+X(a)+'" y1="'+Y(b)+'" x2="'+X(c)+'" y2="'+Y(d)+'" stroke="'+stroke+'" stroke-width="'+weight+'" stroke-dasharray="'+dash+'"/>';}
+ rect(0,0,60,20,'#284451');
+ for(let x=0;x<=60;x+=5)line(x,0,x,20,'#395360',1);
+ for(let y=0;y<=20;y+=5)line(0,y,60,y,'#395360',1);
+ rect(0,0,38,12,'#435963');rect(.6,.6,36.8,10.8,'#1c3440');line(16,.6,16,11.4,'#435963',5);line(30,.6,30,11.4,'#435963',5);
+ txt(8,5.5,'Meeting room');txt(23,5.5,'Meeting room');txt(34,5.5,'Core');
+ txt(19,10,'CAMERAS ON FRONT FASCIA','minor');
+ rect(12,16.5,13,3.5,'#786450',4);rect(25.6,17,1.8,2.5,'#786450',5);txt(18.5,18.6,'Island');
+ rect(48,0,12,4,'#786450',4);rect(46,15,14,5,'#786450',4);
+ txt(54,2.4,'Display');txt(53,17.9,'Display');
+ line(38,0,48,0,'#f5c266',3,'6 4');txt(43,-1.1,'Check rear access');
+ txt(20,-1.1,'60 ft frontage · Estimated positions');txt(57,-1.1,'20 ft deep','minor');
+ txt(51,10.8,'Open floor','minor');
+ for(const [i,g] of specs.entries()){
+  const pos=Number($('p'+i).value),f=Number($('f'+i).value);
+  const {pan,tilt,required}=fit(pos,g,height,space);
+  $('m'+i).textContent=pos+' ft';
+  const rating=$('result'+i);
+  rating.className=f<required?'bad':'';
+  rating.textContent=(f<required?'Too narrow':f-required<4?'Tight fit':'Fits in model')+' · '+Math.ceil(required)+'° minimum';
+  $('aim'+i).textContent='Pan '+Math.abs(pan)+'° '+(pan<0?'left':'right')+' · Tilt '+tilt+'° down';
+  const pt=(d,k)=>i===2?[X(d),Y(k)]:[X(k),Y(d)];
+  const cam=pt(g.wall,pos),a=pt(g.edge,g.a),b=pt(g.edge,g.b);
+  const poly=[cam,a,b].map(p=>p.join(',')).join(' ');
+  shapes+='<polygon points="'+poly+'" fill="'+g.color+'" fill-opacity=".16" stroke="'+g.color+'" stroke-width="1.5" />';
+  const path=[pt(g.edge-space,g.a),pt(g.edge-space,g.b),pt(g.edge+space,g.b),pt(g.edge+space,g.a)];
+  shapes+='<polygon points="'+path.join(' ')+'" fill="none" stroke="'+g.color+'" stroke-width="1.4" stroke-dasharray="5 5"/>';
+  shapes+='<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+g.color+'" stroke-width="6"/>';
+  shapes+='<circle cx="'+cam[0]+'" cy="'+cam[1]+'" r="15" fill="'+g.color+'"/><text x="'+cam[0]+'" y="'+(cam[1]+5)+'" style="fill:#132934;font-weight:bold">'+'ABC'[i]+'</text>';
+  if(i<2)txt((g.a+g.b)/2,24,'ABC'[i]+' · ~'+(g.b-g.a)+' ft opening');
+ }
+ shapes+='<text transform="translate(1030 218) rotate(-90)">C · ~11 ft opening</text>';
+ $('map').innerHTML=shapes;
+}
+$('reset').onclick=()=>{$('height').value=10;$('space').value=2;$('rating').value='d';init();};
+document.addEventListener('input',draw);
+init();
+</script></main></body></html>

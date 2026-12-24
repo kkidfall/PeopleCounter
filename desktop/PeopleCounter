@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+exec "$base/engine/bin/python3.11" -I -S -B -X utf8 "$base/app/entry.py" "$@"

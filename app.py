@@ -1,0 +1,532 @@
+"""Local desktop people counter. No server or automatic downloads."""
+import argparse
+import os
+from collections import deque
+from math import cos, pi
+from queue import Queue, Empty, Full
+import threading
+import time
+from urllib.parse import urlsplit
+
+from counter import Zone, Polygon, Gate, configured_counter
+import detector
+from quality import SIZES, ANALYSES, Rate, request_size
+from monitor import PRIMARY_COLOR, Spots, jpeg, draw_gate
+
+TITLE = 'People Counter'
+HEADER = 90
+W, H = 960, 540
+DEMO = dict(width=W, height=H, lanes=[215,365], amplitude=386, period=12)
+MINT, GOLD, WHITE = PRIMARY_COLOR, (90, 183, 255), (245, 240, 230)
+
+
+def options():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--camera', type=int, help='local camera index, e.g. 0')
+    source.add_argument('--stream', help='direct RTSP, HTTP or HTTPS stream')
+    source.add_argument('--demo', action='store_true', help='synthetic tracks without a model')
+    parser.add_argument('--capture',choices=SIZES,default='auto',help='Request a webcam resolution')
+    parser.add_argument('--analysis',choices=ANALYSES,default='standard',help='Source detail for detection')
+    args = parser.parse_args()
+    if args.camera is None and args.capture!='auto':
+        parser.error('Only webcams accept a capture resolution')
+    if args.demo and args.analysis!='standard':
+        parser.error('The demo uses synthetic tracks')
+    if args.camera is not None and args.camera < 0:
+        parser.error('Use a nonnegative camera index')
+    if args.stream is not None:
+        url = urlsplit(args.stream)
+        if url.scheme not in ('rtsp', 'http', 'https') or not url.hostname:
+            parser.error('Provide a direct rtsp://, http:// or https:// URL')
+    return args
+
+
+def capture(cv, args, frames, stop):
+    # Read continuously so slow inference does not build up a video backlog.
+    cap = None
+    try:
+        if args.stream:
+            cap = cv.VideoCapture(args.stream, cv.CAP_FFMPEG, [
+                cv.CAP_PROP_OPEN_TIMEOUT_MSEC, 8000, cv.CAP_PROP_READ_TIMEOUT_MSEC, 5000])
+        else:
+            import sys
+            key=getattr(args,'device_key',None)
+            if key:
+                from devices import resolve
+                device=resolve(key)
+                index=device.get('captureIndex',device['index'])
+                # Each Windows API has its own numbering. A missing device or
+                # changed backend must never silently open the next camera.
+                if sys.platform=='win32':
+                    backend=cv.CAP_MSMF if device.get('backend')=='msmf' else cv.CAP_DSHOW
+                else:
+                    backend=cv.CAP_AVFOUNDATION if sys.platform=='darwin' else cv.CAP_V4L2
+                cap=cv.VideoCapture(index,backend)
+                after=resolve(key)
+                if (after.get('captureIndex',after['index'])!=index
+                        or after.get('backend')!=device.get('backend')):
+                    return
+            else:
+                cap=cv.VideoCapture(args.camera)
+            request_size(cv,cap,getattr(args,'capture','auto'))
+        while not stop.is_set():
+            ok, image = cap.read()
+            if not ok:
+                break
+            if frames.full():
+                try:
+                    frames.get_nowait()
+                except Empty:
+                    pass
+            frames.put_nowait((time.monotonic(),image))
+    except ValueError:
+        # A device can disappear or change order during driver startup.
+        if not getattr(args,'device_key',None):
+            raise
+    finally:
+        if cap is not None:
+            cap.release()
+        while not stop.is_set():
+            try:
+                frames.put(None,timeout=.1)
+                break
+            except Full:
+                continue
+
+
+def demo_boxes(seconds):
+    for y, sign in zip(DEMO['lanes'], (1, -1)):
+        x = int(W/2 + sign * DEMO['amplitude'] * cos(seconds*2*pi/DEMO['period']))
+        yield (x-26, y-124, x+26, y)
+
+
+class Panel:
+    def __init__(self, cv, width, height, zone=None, booth=False, crowd=False, tracker="classic", floor=None, spots=None):
+        self.tracker=tracker
+        self.floor=floor
+        if floor:
+            floor.check_size((width,height))
+            zone=floor.preview
+        self.web_labels = os.environ.get('PEOPLE_COUNTER_WINDOWS_DESKTOP')=='1'
+        self.glyphs = [] if self.web_labels else None
+        self.cv = cv
+        self.width, self.height = width, height
+        self.booth = booth
+        self.crowd = crowd
+        self.counter = configured_counter(zone or Zone(width//4, height//5, 3*width//4, 4*height//5),booth,crowd)
+        self.counter.floor=floor
+        self.start = self.end = None
+        self.message = ''
+        self.corners = None
+        self.new_name = None
+        self.opening = False
+        self.spots = Spots(self,spots)
+        self.marking = self.projection = None
+        self.assist = False
+        self.features = []
+        self.marks = []
+        self.shared = []
+        self.labels_visible = True
+        self.targets = []
+        self.selected = None
+        self.trail = deque(maxlen=30)
+
+    @property
+    def drawing(self):
+        if self.corners is not None:
+            return ('Opening · ' if self.opening else '')+(self.new_name or 'Primary')
+
+    def select(self,x,y):
+        hits=[track for (l,t,r,b),track in self.targets if l<=x<=r and t<=y<=b]
+        self.trail.clear()
+        self.selected = hits[0] if len(hits)==1 else None
+        self.message = ('Overlapping boxes - choose again after separation' if len(hits)>1
+                        else 'Following locally   C clear' if hits else '')
+
+    def command(self, command):
+        action,value = command
+        if action in ('mark','mark-assisted','project'):
+            self.corners=self.new_name=self.start=None
+            self.marking = value if action!='project' else None
+            self.assist = action=='mark-assisted'
+            self.features = []
+            self.projection = value if action=='project' else None
+            self.marks=[]
+            self.shared=[]
+            self.select(-1,-1)
+            if self.projection:
+                from floor import Floor
+                for name,spec in value[2]:
+                    floor=Floor(spec)
+                    floor.check_size((self.width,self.height))
+                    c=configured_counter(floor.preview,True,True)
+                    c.floor=floor
+                    self.shared.append((name,c))
+            return
+        if action=='unmark':
+            if value==self.marking and self.marks:
+                self.marks.pop()
+            return
+        if (self.marking or self.shared) and action not in ('mouse','key','clear'):
+            return
+        if action=='mouse':
+            x,y,u,v = value
+            self.mouse(self.cv.EVENT_LBUTTONDOWN,round(x*(self.width-1)),round(y*(self.height-1))+HEADER,0,None)
+            self.mouse(self.cv.EVENT_LBUTTONUP,round(u*(self.width-1)),round(v*(self.height-1))+HEADER,0,None)
+        elif action=='key':
+            self.edit(value)
+        elif action in ('add','opening'):
+            if self.floor:
+                self.message='Calibrated floor is locked'
+                return
+            try:
+                self.spots.check(value)
+            except ValueError as exc:
+                self.message=str(exc)
+                return
+            self.select(-1,-1)
+            self.start=None
+            self.corners=[]
+            self.new_name=value
+            self.opening=action=='opening'
+        elif action=='remove':
+            self.spots.items.pop(value,None)
+        elif action=='primary':
+            self.command(('cancel',None))
+            self.edit(112)
+        elif action=='cancel':
+            self.corners=self.new_name=self.start=None
+            self.message=''
+        else:
+            self.edit({'save':13,'undo':8,'clear':99}[action])
+
+    def edit(self,key):
+        if (self.marking or self.shared) and key not in (76,108,67,99):
+            if self.marking and key in (8,127) and self.marks:
+                self.marks.pop()
+            return
+        if key in (76,108):
+            self.labels_visible = not self.labels_visible
+        elif key in (67,99):
+            self.select(-1,-1)
+        elif key in (78,110):
+            self.command(('add',f'Spot {self.spots.next_id}'))
+        elif key==27:
+            self.command(('cancel',None))
+        elif key in (82,114):
+            self.counter = configured_counter(self.counter.zone,self.booth,self.crowd)
+            self.counter.floor=self.floor
+            self.message=''
+        elif key in (80,112):
+            self.select(-1,-1)
+            self.start = None
+            if self.floor:
+                self.message='Calibrated area locked. Edit boundary_cm in your feed file.'
+                return
+            self.new_name=None
+            self.opening=False
+            self.corners = [] if self.corners is None else None
+            self.message = ''
+        elif self.corners is not None:
+            if key in (8,127) and self.corners:
+                self.corners.pop()
+                self.message = ''
+            elif key in (10,13):
+                try:
+                    if self.new_name:
+                        self.spots.add(self.new_name,self.corners,self.opening)
+                        self.new_name=None
+                    else:
+                        self.counter = configured_counter(Polygon(tuple(self.corners)), self.booth, self.crowd)
+                    self.corners = None
+                    self.message = ''
+                except ValueError as error:
+                    self.message = str(error)+'  |  Backspace to undo'
+
+    def rectangle(self):
+        x, y = self.start
+        a, b = self.end
+        return min(x, a), min(y, b), max(x, a), max(y, b)
+
+    def snap(self,point):
+        """Prefer a single nearby corner. A tie leaves the operator's click intact."""
+        x,y=point
+        near=sorted(((a-x)**2+(b-y)**2,(a,b)) for a,b in self.features
+                    if abs(a-x)<=10 and abs(b-y)<=10)
+        if not near or near[0][0]>81 or (len(near)>1 and near[1][0]**.5-near[0][0]**.5<3):
+            return point
+        return near[0][1]
+
+    def floor_features(self,view,boxes):
+        # Before annotations, retain only corner coordinates from the latest preview.
+        cv=self.cv
+        self.features=[]
+        if not self.marking or not self.assist or len(self.marks)>=4:
+            return
+        corners=cv.goodFeaturesToTrack(cv.cvtColor(view,cv.COLOR_BGR2GRAY),600,.04,6)
+        if corners is not None:
+            for xy in corners:
+                x,y=map(int,xy[0])
+                if not any(l-4<=x<=r+4 and t-4<=y<=b+4 for l,t,r,b in boxes):
+                    self.features.append((x,y))
+
+    def mouse(self, event, x, y, flags, param):
+        y -= HEADER
+        point = max(0, min(self.width-1, x)), max(0, min(self.height-1, y))
+        if self.marking:
+            if (event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height and 0<=x<self.width
+                    and len(self.marks)<4):
+                self.marks.append(self.snap(point) if self.assist else point)
+            return
+        if self.corners is not None:
+            if event == self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height and 0<=x<self.width:
+                if len(self.corners)<(3 if self.opening else 64):
+                    self.corners.append(point)
+                    self.message = ''
+            return
+        if event == self.cv.EVENT_LBUTTONDOWN and y >= 0:
+            self.start = self.end = point
+            self.message = ''
+        elif self.start:
+            self.end = point
+            if event == self.cv.EVENT_LBUTTONUP:
+                l, t, r, b = self.rectangle()
+                if max(r-l,b-t)<=5:
+                    self.select(*point)
+                elif self.shared:
+                    self.message="Shared plan active"
+                elif self.floor:
+                    self.message='Calibrated area locked. Edit boundary_cm in your feed file.'
+                elif min(r-l, b-t) >= 40:
+                    self.counter = configured_counter(Zone(l,t,r,b),self.booth,self.crowd)
+                    self.message = ''
+                else:
+                    self.message = 'Too small. Drag at least 40 x 40 pixels.'
+                self.start = None
+
+    def draw(self, view, boxes, mode, weak=(), embedded=False):
+        cv = self.cv
+        if self.assist:
+            self.floor_features(view,boxes)
+        if self.web_labels:
+            self.glyphs.clear()
+        c = self.counter
+        inset=c.booth_inset(self.tracker) if self.booth and isinstance(c.zone,Polygon) else 0
+        points=c.update_boxes(boxes,weak,self.tracker,inset)
+        for (l,t,r,b),p in zip(boxes,points):
+            cv.rectangle(view, (l, t), (r, b), WHITE, 1)
+            cv.circle(view, p, 5, GOLD, -1)
+        self.targets = list(zip(boxes,c.visible))
+        if self.selected is not None:
+            if not any(t is self.selected for t in c.tracks):
+                self.selected = None
+                self.trail.clear()
+                self.message = 'Track lost. Click a box to select again.'
+            elif self.selected.missed or getattr(self.selected,'weak',0) or getattr(self.selected,'hidden',0):
+                self.message = 'Detection uncertain   C clear'
+            else:
+                self.message = 'Following locally   C clear'
+                self.trail.append((int(self.selected.x),int(self.selected.y)))
+                for a,b in zip(self.trail,list(self.trail)[1:]):
+                    cv.line(view,a,b,GOLD,2)
+                for (l,t,r,b),track in self.targets:
+                    if track is self.selected:
+                        cv.rectangle(view,(l,t),(r,b),GOLD,3)
+        z = c.zone
+        if self.marking:
+            self.message=('Click floor corner '+'ABCD'[len(self.marks)] if len(self.marks)<4
+                          else 'A - D marked. Check the same order on both cameras.')
+            for j,(x,y) in enumerate(self.marks):
+                if j or len(self.marks)==4:
+                    cv.line(view,self.marks[j-1],(x,y),GOLD,2)
+                cv.circle(view,(x,y),6,GOLD,-1)
+                label=(max(4,min(x+6,self.width-24)),max(24,y-6))
+                if self.web_labels:
+                    self.glyphs.append(('ABCD'[j],*label))
+                else:
+                    for color,weight in [((15,25,30),5),(WHITE,2)]:
+                        cv.putText(view,'ABCD'[j],label,cv.FONT_HERSHEY_SIMPLEX,.72,color,weight,cv.LINE_AA)
+        elif self.shared:
+            if not self.selected and not self.message:
+                self.message='Shared plan   |   Labels show this camera only'
+        elif isinstance(z,Gate):
+            draw_gate(cv,view,z,MINT,self.glyphs)
+        elif isinstance(z,Polygon):
+            for a,b in z.edges:
+                cv.line(view,a,b,MINT,2)
+        else:
+            cv.rectangle(view, (z.left, z.top), (z.right, z.bottom), MINT, 2)
+        self.spots.draw(view,boxes,weak)
+        if self.corners is not None and self.opening:
+            for p in self.corners[:2]:
+                cv.circle(view,p,4,GOLD,-1)
+            if len(self.corners)==3:
+                try:
+                    draw_gate(cv,view,Gate.opening(self.corners),GOLD,self.glyphs)
+                    self.message='Arrow points IN. Save or undo.'
+                except ValueError as error:
+                    self.message=str(error)+'  |  Undo'
+            elif len(self.corners)==2:
+                cv.line(view,*self.corners,GOLD,2)
+                self.message='Click inside the booth to set IN'
+            else:
+                self.message='Click both ends of the opening'
+        elif self.corners:
+            for p in self.corners:
+                cv.circle(view,p,4,GOLD,-1)
+            for a,b in zip(self.corners,self.corners[1:]):
+                cv.line(view,a,b,GOLD,2)
+        if self.start:
+            l, t, r, b = self.rectangle()
+            cv.rectangle(view, (l, t), (r, b), GOLD, 2)
+        if embedded:
+            return view
+        screen = cv.copyMakeBorder(view, HEADER, 0, 0, max(0, W-self.width),
+                                   cv.BORDER_CONSTANT, value=(37, 29, 21))
+
+        def label(x, y, text, color, scale):
+            cv.putText(screen, text, (x, y), cv.FONT_HERSHEY_SIMPLEX,
+                       scale, color, 2 if scale > .7 else 1, cv.LINE_AA)
+
+        if self.shared:
+            c=self.shared[0][1]
+        label(20, 39, f'Entering  {c.entered}', MINT, .92)
+        label(320, 39, f'Leaving  {c.left}', GOLD, .92)
+        label(720, 37, mode, WHITE, .58)
+        label(20, 71, self.message or ('Click corners   Enter save   Backspace undo   P cancel' if self.corners is not None
+                                      else 'Click to follow   Drag rectangle   P Primary   N Add spot   L Labels   R Reset   Q Quit'),
+              WHITE, .53)
+        return screen
+
+
+def require_display(connected):
+    if not connected and os.environ.get('PEOPLE_COUNTER_WINDOWS_DESKTOP')=='1':
+        raise RuntimeError('Private preview unavailable. Reopen the Windows desktop app.')
+
+
+def preview_window(cv, title):
+    require_display(False)
+    # Keep inference and saved polygons at the original resolution.
+    cv.namedWindow(title, cv.WINDOW_NORMAL | cv.WINDOW_KEEPRATIO | cv.WINDOW_GUI_NORMAL)
+    cv.resizeWindow(title, 1200, round((H+HEADER)*1200/W))
+
+
+def run(args, session=None):
+    import cv2 as cv
+    import numpy as np
+    detect = None if args.demo else detector.load()
+    display = session.station.display if session else None
+    require_display(display)
+    sent = 0
+    rate=Rate()
+    frames, stop = Queue(1), threading.Event()
+    thread = None
+    panel = None
+    started = last = time.monotonic()
+    if not display:
+        preview_window(cv,TITLE)
+        waiting = np.full((H+HEADER, W, 3), (37, 29, 21), dtype=np.uint8)
+        cv.putText(waiting, 'Waiting for video...   Q  Quit', (36, 75),
+                   cv.FONT_HERSHEY_SIMPLEX, .8, WHITE, 2, cv.LINE_AA)
+        cv.imshow(TITLE, waiting)
+    try:
+        if not args.demo:
+            thread = threading.Thread(target=capture, args=(cv, args, frames, stop), daemon=True)
+            thread.start()
+        while True:
+            if session and session.stop.is_set():
+                break
+            if args.demo:
+                view = np.full((H, W, 3), (56, 46, 35), dtype=np.uint8)
+                elapsed = time.monotonic()-started
+                boxes = list(demo_boxes(elapsed))
+                mode = 'DEMO'
+            else:
+                try:
+                    frame = frames.get(timeout=.03)
+                except Empty:
+                    if time.monotonic()-last > 12:
+                        raise RuntimeError('Source timed out. Check the camera or stream.')
+                    if not display and time.monotonic()-last > 1:
+                        cv.imshow(TITLE, waiting)
+                    if not display and quit_requested(cv, panel):
+                        break
+                    continue
+                if frame is None:
+                    raise RuntimeError('Cannot read source. Check permissions, URL and codec.')
+                _,frame=frame
+                h, w = frame.shape[:2]
+                scale = min(W/w, H/h)
+                view = cv.resize(frame, (round(w*scale), round(h*scale)))
+                analysis=getattr(args,'analysis','standard')
+                boxes,_=detector.analyse(detect,frame,view,analysis)
+                status=rate.observe(frame)
+                if status:
+                    if session:
+                        with session.station.lock:
+                            session.quality=status
+                    else:
+                        print(f"Input {w} x {h}   {analysis}   Processing {status['fps'] or '...'} fps",flush=True)
+                mode = 'STREAM' if args.stream else f'CAMERA {args.camera}'
+            height, width = view.shape[:2]
+            if panel is None:
+                panel = Panel(cv, width, height, session.zone(width, height) if session else None,
+                              spots=session.saved if session else None)
+                if not display:
+                    cv.setMouseCallback(TITLE, panel.mouse)
+            elif (width, height) != (panel.width, panel.height):
+                raise RuntimeError('Source aspect ratio changed. Restart and redraw the area.')
+            if time.monotonic()-last > 1:
+                panel.counter.tracks.clear()
+                for _,counter in panel.spots.items.values():
+                    counter.tracks.clear()
+            last = time.monotonic()
+            if session:
+                while session.commands:
+                    panel.command(session.commands.popleft())
+            if args.demo:
+                for (l,t,r,b),color in zip(boxes,[(245,206,112),(103,182,255)]):
+                    x=(l+r)//2
+                    cv.circle(view,(x,t+14),13,color,-1)
+                    cv.line(view,(x,t+42),(x,b-51),color,29)
+                    for side in (-1,1):
+                        cv.line(view,(x,t+38),(x+side*20,b-50),color,10)
+                        cv.line(view,(x,b-54),(x+side*13,b-7),color,12)
+            rendered=panel.draw(view, boxes, mode, embedded=bool(display))
+            if session:
+                session.observe(panel, demo_time=elapsed if args.demo else None)
+            totals=session.totals if session else (panel.counter.entered,panel.counter.left)
+            if display:
+                if last-sent>=.075:
+                    display.push(0,session.key,jpeg(cv,view,panel),panel.spots.badges(totals))
+                    sent=last
+            else:
+                panel.spots.annotate(rendered[HEADER:,:panel.width],totals)
+                cv.imshow(TITLE,rendered)
+            if display and args.demo:
+                session.stop.wait(.033)
+            elif not display and quit_requested(cv, panel, 33 if args.demo else 1):
+                break
+    finally:
+        stop.set()
+        if not display:
+            cv.destroyAllWindows()
+        if thread:
+            thread.join(timeout=9)
+            if thread.is_alive():
+                raise TimeoutError('Camera driver did not close. Restart the app.')
+
+
+def quit_requested(cv, panel, delay=1):
+    key = cv.waitKey(delay) & 255
+    if panel:
+        panel.edit(key)
+    return key in (27, ord('q'), ord('Q')) or cv.getWindowProperty(TITLE, cv.WND_PROP_VISIBLE) < 1
+
+
+if __name__ == '__main__':
+    try:
+        run(options())
+    except (ImportError, ValueError, RuntimeError, OSError) as error:
+        raise SystemExit(str(error)) from None

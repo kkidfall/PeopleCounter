@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Booth plan · Three cameras along the core</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.45 system-ui,-apple-system,sans-serif;color:#132f38;background:#edf3f1;--ink:#112d37;--text:#4d676c;--green:#007761}
+body{margin:0}main{max-width:1220px;margin:0 auto;padding:22px 24px 40px}
+header,.row,.presets,.legend,summary,article h3{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin:0 0 17px}h1,h2,h3,p{margin:0}h1{font-size:29px;letter-spacing:-1px;line-height:1.24;margin:4px 0}h2{font-size:20px;letter-spacing:-.45px}h3{font-size:16px;letter-spacing:-.25px}
+small,.eyebrow{font-size:11px;font-weight:770;letter-spacing:1.45px;color:var(--green);text-transform:uppercase}header p,.foot,.intro{font-size:14px;color:var(--text)}
+button,select,input{font:inherit;color:inherit;max-width:100%;accent-color:var(--green)}button,select,input[type=number]{border:1px solid #b6c9c8;background:white;border-radius:8px;padding:7px 11px}
+button,select,summary,input[type=checkbox],input[type=range]{cursor:pointer}button:hover,select:hover{border-color:#007761}button{font-size:13px;font-weight:620}
+.head{padding:17px 24px;min-height:126px;display:flex;align-items:center;justify-content:space-between;gap:28px}
+.locator{width:280px;max-width:35%;display:block}
+.eyebrow{font-size:12px;letter-spacing:1.55px}
+.head h2{font-size:25px;line-height:1.18;margin:3px 0 6px;letter-spacing:-.8px}
+.overview{display:grid;grid-template-columns:minmax(0,1.43fr) minmax(380px,1fr);align-items:stretch}
+#scene{background:#102b37;display:flex;flex-direction:column;justify-content:center;padding:6px 14px 18px;position:relative}
+#floor{width:100%;display:block;min-width:0}
+svg text{font-family:system-ui,sans-serif;text-anchor:middle;font-size:15px;fill:#ecf7f7}
+.legend{color:white;font-size:13px;justify-content:center;gap:18px;flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:6px}.legend i{display:inline-block;width:13px;height:13px;border-radius:4px}
+#summary{background:#f7faf9;padding:22px 22px 16px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{background:white;border:1px solid #cddfd9;border-radius:12px;padding:12px 13px;color:#426067;font-size:13px}
+.metric b{display:block;font-size:36px;line-height:1.14;letter-spacing:-1.45px;color:var(--ink);font-variant-numeric:tabular-nums;margin:4px 0}
+.metric:first-child{background:#d7f6ee;border-color:#acded2;color:#165447}.metric:first-child b{color:#006554}
+.metric strong{font-size:14px;color:var(--ink)}.metric span{font-size:12px}
+#summary h3{font-size:17px}.mount{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid #d9e4e2}.mount:last-child{border:none;padding-bottom:0}
+.tag{flex-shrink:0;width:27px;height:27px;display:inline-grid;place-items:center;border-radius:50%;color:#102b37;background:#ffe5a0;font-weight:780;font-size:14px}
+.mount p{font-size:13px;color:var(--text);margin-top:3px;line-height:1.5}.mount b{font-size:15px}.muted{opacity:.55}
+#gap{color:#6e4316;background:#fff0da;padding:11px 14px;border-radius:10px;font-size:13px}
+.presets{margin:20px 0 12px;flex-wrap:wrap}.presets div{display:flex;gap:6px;flex-wrap:wrap}
+.options{background:white;border-radius:13px;border:1px solid #ccdcda;padding:16px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.options label{display:flex;align-items:center;gap:7px;font-size:14px}input[type=number]{width:75px}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+article,details{background:white;border:1px solid #cedbda;border-radius:13px;padding:16px}article h3{margin-bottom:12px;justify-content:flex-start}
+article h3 label{font-size:13px;margin-left:auto;font-weight:540;letter-spacing:0}input[type=checkbox]{vertical-align:middle;width:16px;height:16px}
+article .row{font-size:13px;margin-top:10px}input[type=range]{display:block;width:100%;margin:4px 0;padding:0}
+output{font-weight:650;color:#0c6254;font-variant-numeric:tabular-nums}
+summary{justify-content:flex-start;font-weight:650}summary:before{content:'+';color:var(--green)}details[open] summary:before{content:'−'}details .options{border:0;padding:14px 0}
+.foot{margin:16px 3px;line-height:1.6}.foot p+p{margin-top:8px}a{color:#006c5e}
+@media(max-width:930px){.overview{grid-template-columns:1fr}#summary{padding:18px}#cards{grid-template-columns:1fr}#floor{max-height:600px}}
+@media(max-width:610px){main{padding:12px}.head{padding:14px 16px;display:grid;gap:10px}.head h2{font-size:22px}.locator{max-width:100%;width:215px}header{flex-wrap:wrap}.legend{font-size:12px;gap:10px}#scene{padding:8px 4px 14px}h1{font-size:25px}.metric{padding:9px}.metric b{font-size:30px}#caption{padding:12px 15px}}
+@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white}main{padding:0}header,.presets,.options,#cards,details,button,a{display:none}.overview{grid-template-columns:1.4fr 1fr}#board{break-inside:avoid}#summary{padding:12px}.metric b{font-size:28px}}
+.panel{background:white;border-radius:19px;border:1px solid #c4d5d2;overflow:hidden}
+#comparison .head,.panel .head{min-height:118px;padding:14px 25px}
+.locator{width:238px}
+#triptych{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));color:white;background:#102b37}
+#triptych section{padding:18px 9px 10px;text-align:center}
+#triptych section+section{border-left:1px solid #42616a}
+#triptych h3{font-size:24px;line-height:1.05;letter-spacing:-.6px}
+#triptych svg{width:100%;display:block}
+#triptych .pair{display:flex;justify-content:space-around;margin:6px 0 4px}
+.pair span{display:block;font-size:13px;color:#cce1e8}
+.pair b{font:700 27px/1.3 system-ui;letter-spacing:-1px;color:white}
+.pair div:first-child b{color:#83f5d3}
+#triptych p{font-size:13px;color:#cee6eb}
+#comparison .legend{background:#102b37;padding:15px 10px 18px;border-top:1px solid #365662}
+.note{font-size:13px;color:#405d62;padding:14px 23px;line-height:1.6}
+.head p{max-width:780px}
+#mode{margin-top:9px}.presets label{font-size:14px}
+button[aria-pressed="true"]{background:#026952;color:white;border-color:#026952}
+#floor{max-height:550px}
+.locator text{fill:#184c4b;font-size:14px;font-weight:710}
+.map .cap{font-size:15px;letter-spacing:.65px;font-weight:680;fill:#ecf7f7}
+.map .hint{font-size:14px;fill:#c8dade;font-weight:490}
+.map .tagtext{font-size:16px;fill:#102b37;font-weight:800}
+#summary{gap:12px}
+@media(max-width:930px){#triptych h3{font-size:21px}.pair b{font-size:23px}.pair span,#triptych p{font-size:12px}}
+@media(max-width:735px){#triptych{grid-template-columns:1fr}#triptych section+section{border-left:0;border-top:1px solid #42616a}#triptych svg{max-height:420px}.head{display:grid;gap:8px}.locator{max-width:100%}.panel .head{padding:14px 16px}}
+@media print{.presets,#mode,.options,details,#cards{display:none}.panel{break-inside:avoid}.panel+.panel,#board{break-before:page}#triptych{grid-template-columns:repeat(3,minmax(0,1fr))}.head{display:flex}#triptych section+section{border-left:1px solid #42616a;border-top:0}#triptych h3{font-size:18px}.pair span,#triptych p{font-size:11px}.pair b{font-size:22px}.locator{width:200px}}
+
+.map .big{font-size:32px;font-weight:750;letter-spacing:1px}
+.map .hint{font-size:23px}.map .cap{font-size:23px}
+.map .fixture{font-size:19px;letter-spacing:.4px;font-weight:670}
+.map .tagtext{font-size:24px}
+#triptych svg{margin:10px 0;max-height:385px}
+#comparison .head,.panel .head{min-height:108px}
+#checks{font-size:13px;line-height:1.6}
+#checks div{display:flex;justify-content:space-between;gap:10px}
+#checks b{color:var(--ink)}
+#table{width:82px}
+#summary{gap:12px}
+#triptych section{padding:18px 6px}
+.options{gap:10px}.options label{font-size:13px}
+@media(max-width:1000px){#triptych svg{width:100%}#triptych{grid-template-columns:1fr}#triptych section+section{border:0;border-top:1px solid #42616a}.pair b{font-size:26px}.pair span,#triptych p{font-size:14px}}
+@media print{#triptych{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#layouts{margin:12px 0 16px}
+#checks .check{font-size:13px;display:block;margin-top:5px}
+#checks .check b{display:block}
+.map .spanText{font-size:22px;fill:#e4f4f6;font-weight:700}
+@media(max-width:520px){#layouts button{font-size:12px;padding:7px}}
+#insideChoice[hidden]{display:none}
+#inset{margin-left:8px}
+#scene .legend{font-size:12px;gap:12px}
+#gap b{display:block}
+</style>
+</head>
+<body><main>
+<header><div><small>Camera planner &nbsp; / &nbsp; 40 × 22 ft booth</small><h1>Front corners and open side C</h1>
+<p>Compare lens options for the front floor and the two entrances on C.</p></div>
+<button id="reset">Restore initial setup</button></header>
+<div id="layouts" class="presets"><h2>Mounting options</h2><div><button data-layout="left">Front corners + left wall</button><button data-layout="corner">Front corners + bottom mount</button><button data-layout="shared">Full side C</button></div></div>
+<section id="comparison" class="panel" aria-label="Three camera lens examples">
+<div class="head"><div><div class="eyebrow">Camera coverage &nbsp; / &nbsp; 12,192 × 6,705 mm booth</div>
+<h2 id="planTitle"></h2><p class="intro" id="compareNote"></p></div>
+</div>
+<div id="triptych"></div>
+<div class="legend"><span><i style="background:#63d9ba"></i>One view</span><span><i style="background:#62a9ed"></i>Two or more views</span><span><i style="background:#ff9a79"></i>Framing gap</span><span><i style="background:#ffe5a0"></i>Crossing framed</span><span><i style="background:#e86d9e"></i>Crossing gap</span></div>
+<div class="note" id="compareFoot"></div></section>
+<div class="presets"><h2>Compare lenses</h2><label><input type="checkbox" id="locked"> Use the same aim for all three examples</label></div>
+<div class="options">
+<label>Mount height, ft <input id="height" type="number" value="10" min="7" max="20" step=".5"></label>
+<label>Lens rating <select id="rating"><option value="d">Diagonal · 16:9</option><option value="h">Horizontal · 16:9</option></select></label>
+<label>Aim tolerance <select id="tolerance"><option value="0">Exact aim</option><option value="3" selected>±3°</option><option value="5">±5°</option></select></label>
+<label>Display height, ft <input id="block" type="number" min="0" max="10" value="4" step=".5"></label>
+<label>Stand depth, mm <input id="table" type="number" min="100" max="1200" value="600" step="50"></label>
+</div>
+<div id="insideChoice" class="presets"><label>Optional line inside the wider opening <select id="inset"><option value="0">Off</option><option value="600">0.60 m</option><option value="900">0.90 m</option><option value="1200">1.20 m</option><option value="1250" selected>1.25 m</option><option value="1400">1.40 m</option><option value="1600">1.60 m</option></select></label></div>
+<p class="intro" id="mode"></p>
+<div class="presets"><h2>Inspect one layout</h2><div>
+<button data-fov="120">3 × 120°</button><button data-fov="90">3 × 90°</button><button data-fov="70">3 × 70°</button></div></div>
+<section id="board" class="panel" aria-label="Adjustable layout">
+<div class="head"><div><div class="eyebrow">Mounting guide &nbsp; / &nbsp; Front and side</div>
+<h2 id="title"></h2><p id="sub" class="intro"></p></div>
+</div>
+<div class="overview">
+<div id="scene">
+<svg id="floor" viewBox="0 0 675 443" role="img" aria-label="Estimated standing person framing on the open floor"></svg>
+<div class="legend"><span><i style="background:#63d9ba"></i>One view</span><span><i style="background:#62a9ed"></i>Two or more</span><span><i style="background:#ff9a79"></i>Framing gap</span></div>
+</div>
+<div id="summary">
+<div class="metrics" aria-live="polite">
+<div class="metric"><strong>Front floor</strong><b id="nearRate"></b><span id="nearArea"></span></div>
+<div class="metric"><strong>Side C floor</strong><b id="allRate"></b><span id="allArea"></span></div>
+</div>
+<div><h3>Camera locations and aim</h3><div id="positions"></div></div>
+<div id="gap"></div>
+<div><h3>Open C · physical edge</h3><div class="intro" id="checks"></div></div>
+</div></div>
+<div class="note" id="caption"></div>
+</section>
+<div id="cards"></div>
+<details open><summary>Dimensions, assumptions and setup</summary>
+<div class="foot"><p><b>Reading the plan.</b> Front means the clear area to the right of the 7,550 × 4,400 mm core. The central strip runs 2,242 mm out from that wall. The bottom strip beside open side C is 2,305 mm deep. Its left edge starts at the inside of the 100 mm wall. The side C floor includes the entire 2,305 mm band across the bottom, including its intersection with the front. The open spans are 2,500 mm and 4,692 mm wide. Together they form 7,192 mm of walkable edge. The 100 mm left wall, stand and right display fill the rest of the 12,192 mm side. Both 2,400 × 1,400 mm displays against B and the 2,500 mm stand on C are excluded. The stand starts 2,600 mm from the left booth edge. Its depth is estimated at 600 mm from the drawing. Change it above once measured.</p>
+<p><b>Front corners + left wall.</b> Camera 1 is 150 mm from side A. Camera 2 is 150 mm from the lower corner at 4,250 mm from A. Both sit on the right face of the core and look diagonally across the front. Camera 3 sits on the inner face of the left wall 150 mm from the core toward C. In the 120° example, camera 2 can cover A. Camera 3 can cover the left opening on C. The stand obstructs the near end of the right opening for the 1.2 m walk test.</p>
+<p><b>Optional interior line.</b> The dashed line runs parallel to the 4,692 mm opening on the right of the stand. For this check, a single feed must see the same 600 mm approach and departure across this interior line. It records movement deeper into the booth. Visitors can turn before reaching it, or cross it from within the booth. Keep its totals separate from entrance counts. Confirm the actual size and height of the stand.</p>
+<p><b>Full side C.</b> Camera 1 is on the right face at 4,250 mm from A and faces across the front. Camera 2 sits on the bottom face 100 mm left of the lower-right corner. Camera 3 sits on the inner face of the left return wall 150 mm from the core toward C. This assumes the left wall can support the planned height and the view clears the core. The other two options retain two cameras on the right face and change where camera 3 looks down the side.</p>
+<p><b>Aim.</b> For the right face and left wall, start facing B. For the bottom face, start facing C. Pan as indicated and tilt down from horizontal. The arrows show direction. The three lens examples use the same physical mounts with separate aiming presets. Select the fixed-aim option for a lens-only comparison. Confirm mounting clearance, door swings and actual lens rating. The calculations assume a rectilinear 16:9 view. A wide lens may distort or crop the edges.</p>
+<p><b>Framing.</b> The calculation uses area-weighted grid cells up to 50 mm wide. A camera must fit a 6 ft person with 9 in of horizontal clearance on each side and a 5% margin at each frame edge. Each view must pass all nine pan and tilt combinations at the selected tolerance. The model blocks sightlines through the core and checks the view of the feet against the displays and stand, all at the selected height. Other people, door movements and detection errors are outside this estimate.</p>
+<p><b>Counting.</b> Across the two openings, the planner samples lanes up to 10 mm wide. Each lane needs a single camera to frame a straight path at 50 mm intervals from 600 mm outside to 600 mm inside. Yellow and pink bars show the result independently of floor coverage. In the full side C 120° example, use camera 3 on the left and 2 on the right. The percentage for a whole opening can include different cameras on different lanes. Check the best single-camera width in the detail view. Assign each crossing segment to one camera. Avoid adding overlapping views. Walk each segment in both directions and in groups. This page uses no feeds and changes no live settings.</p>
+<p><a href="Booth%20right%20wall.html">Compare with the previous three-camera layout on the right wall</a></p></div>
+</details></main><script>
+'use strict';
+// Millimetres from the upper left of the plan. +x points to B and +y to C.
+const foot=304.8;
+const site={booth:12192,depth:6705,core:7550,wall:4400,strip:2242,end:1400,
+ left:100,tableLeft:2600,tableRight:5100,tableDepth:600};
+const displayX=site.core+site.strip,bottom=site.depth-site.end;
+const positions=[150,4250,150];
+// Front and left mounts pan from B toward C. Bottom mounts pan from C toward D.
+// Columns are pan, tilt below horizontal and rated FOV in degrees.
+const presets={
+ '120':[[45,44,120],[-45,47,120],[50,44,120]],
+ '90':[[60,30,90],[-60,33,90],[60,30,90]],
+ '70':[[66,24,70],[-67,29,70],[77,23,70]]
+};
+const aims={
+ left:{120:[42,41],90:[29,30],70:[12,23]},
+ corner:{120:[50,44],90:[60,30],70:[77,23]}
+};
+function setup(key,layout){
+ const a=presets[key];
+ if(layout==='shared')return ({
+  120:[[-45,47],[0,40],[42,41]],90:[[-57,33],[4,42],[28,27]],70:[[-76,27],[74,23],[13,20]]
+ })[key];
+ return [a[0],a[1],aims[layout][key]];
+}
+function locations(layout){
+ return layout==='shared'?[4250,100,150]:positions;
+}
+function example(key=120,layout='left'){
+ return {inset:layout==='left'?1250:0,height:10*foot,blocks:4*foot,table:site.tableDepth,tolerance:3,diagonal:true,
+ layout,cameras:setup(key,layout).map(([pan,tilt],i)=>({pos:locations(layout)[i],pan,tilt,angle:+key,on:true}))};
+}
+const rad=x=>x*Math.PI/180;
+function furniture(cfg){
+ return [[displayX,0,site.booth,site.end],[displayX,bottom,site.booth,site.depth],
+ [site.tableLeft,site.depth-cfg.table,site.tableRight,site.depth]];
+}
+function face(i,layout){
+ if(i===2)return layout==='corner'?'bottom':'left';
+ return i===1 && layout==='shared'?'bottom':'front';
+}
+function pose(cam,i,layout){
+ const type=face(i,layout);
+ if(type==='left')return {...cam,x:site.left,y:site.wall+cam.pos,bearing:cam.pan,left:true};
+ return type==='bottom'?{...cam,x:site.core-cam.pos,y:site.wall,bearing:90+cam.pan,side:true}:
+ { ...cam,x:site.core,y:cam.pos,bearing:cam.pan,side:false };
+}
+function optics(cam,cfg,i){
+ const placed=pose(cam,i,cfg.layout);
+ const offsets=cfg.tolerance?[-cfg.tolerance,0,cfg.tolerance]:[0];
+ const h=Math.tan(rad(cam.angle/2))*(cfg.diagonal?16/Math.hypot(16,9):1)*.9;
+ const views=[];
+ for(const p of offsets)for(const t of offsets){
+  const pan=rad(placed.bearing+p),tilt=rad(cam.tilt+t);
+  views.push([Math.sin(pan),Math.cos(pan),Math.sin(tilt),Math.cos(tilt)]);
+ }
+ return {...placed,h,v:h*9/16,views,obstacles:furniture(cfg)};
+}
+function blocked(x,y,cam,cfg){
+ // A camera on a face cannot see through the solid core around the corner.
+ if(cam.left){
+  // A ray from the left return must pass below the lower-right corner in plan.
+  if(y<site.wall && (x<=site.core || (cam.y-site.wall)*(x-cam.x)<(cam.y-y)*(site.core-cam.x)))return true;
+ }else if(cam.side ? y<site.wall : x<site.core)return true;
+ if(!cfg.blocks)return false;
+ const dx=x-cam.x,dy=y-cam.y;
+ for(const [left,back,right,front] of cam.obstacles){
+  if(Math.max(x,cam.x)<left||Math.min(x,cam.x)>right||
+     Math.max(y,cam.y)<back||Math.min(y,cam.y)>front)continue;
+  let start=Math.max(0,1-cfg.blocks/cfg.height),end=1;
+  if(dx!==0){
+   const a=(left-cam.x)/dx,b=(right-cam.x)/dx;
+   start=Math.max(start,Math.min(a,b));
+   end=Math.min(end,Math.max(a,b));
+  }
+  if(dy!==0){
+   const a=(back-cam.y)/dy,b=(front-cam.y)/dy;
+   start=Math.max(start,Math.min(a,b));
+   end=Math.min(end,Math.max(a,b));
+  }
+  if(start<end)return true;
+ }
+ return false;
+}
+// Head and feet must fit with 9 inches to each side and a 5% image border.
+function sees(x,y,cam,cfg){
+ if(!cam.on || blocked(x,y,cam,cfg))return false;
+ const dx=x-cam.x,dy=y-cam.y,headDrop=cfg.height-6*foot;
+ for(const [sp,cp,st,ct] of cam.views){
+  const forward=dx*cp+dy*sp,side=Math.abs(dy*cp-dx*sp)+.75*foot;
+  const head=forward*ct+headDrop*st,feet=forward*ct+cfg.height*st;
+  if(head<=0 || side>head*cam.h || Math.abs(headDrop*ct-forward*st)>head*cam.v ||
+     feet<=0 || side>feet*cam.h || Math.abs(cfg.height*ct-forward*st)>feet*cam.v)return false;
+ }
+ return true;
+}
+function cuts(edges,step){
+ const out=[0];
+ for(const edge of edges){
+  while(out.at(-1)+step<edge)out.push(out.at(-1)+step);
+  out.push(edge);
+ }
+ return out;
+}
+function measure(cfg,step=50){
+ const xs=cuts([site.left,site.tableLeft,site.tableRight,site.core,displayX,site.booth],step);
+ const ys=cuts([site.end,site.wall,bottom,site.depth-cfg.table,site.depth],step);
+ const cameras=cfg.cameras.map((c,i)=>optics(c,cfg,i));
+ let band=0,bandCovered=0;
+ let total=0,covered=0,near=0,nearCovered=0,overlap=0,front=0,frontCovered=0;
+ const cells=[],individual=[0,0,0],blind=new Map();
+ for(let j=0;j<ys.length-1;j++){
+  const y=(ys[j]+ys[j+1])/2,row=[];
+  for(let i=0;i<xs.length-1;i++){
+   const x=(xs[i]+xs[i+1])/2;
+   if(x<site.left || (x<site.core&&y<site.wall) ||
+      (x>=displayX && (y<site.end||y>=bottom)) ||
+      (x>=site.tableLeft&&x<site.tableRight&&y>=site.depth-cfg.table)){row.push(-1);continue;}
+   const area=(ys[j+1]-ys[j])*(xs[i+1]-xs[i]);
+   let count=0;
+   for(let c=0;c<3;c++)if(sees(x,y,cameras[c],cfg)){count++;individual[c]+=area;}
+   row.push(count);
+   total+=area;
+   if(count)covered+=area;
+   if(count>1)overlap+=area;
+   if(y>=site.wall){band+=area;if(count)bandCovered+=area;}
+   if(x>=site.core){front+=area;if(count)frontCovered+=area;}
+   const priority=x>=site.core && x<displayX && y<site.wall;
+   if(priority){near+=area;if(count)nearCovered+=area;}
+   if(!count){
+    const name=x<site.core?'along side C':priority?'along the right face of the core':x>=displayX?'between the displays':'toward the front corner';
+    blind.set(name,(blind.get(name)||0)+area);
+   }
+  }
+  cells.push(row);
+ }
+ // Check one unbroken 1.2 m walk across each opening on a single feed.
+ // The side C stand may occlude the path between its ends, so sample along it.
+ const ranges=[[site.core,displayX,0],[site.left,site.tableLeft,site.depth],
+     [site.tableRight,site.core,site.depth],[site.core,displayX,site.depth]];
+ const paths=[];
+ function crossing(l,r,y,record){
+  return cameras.map((c,k)=>{
+  let span=0;
+  for(let i=l;i<r;i+=10){
+   const end=Math.min(i+10,r),x=(i+end)/2;
+   let ok=true;
+   for(let off=-600;off<=600;off+=50)if(!sees(x,y+off,c,cfg)){ok=false;break;}
+   if(record){
+    if(!paths[i])paths[i]={x:i,end,views:[]};
+    if(ok)paths[i].views.push(k);
+   }
+   if(ok)span+=end-i;
+  }
+  return span;
+  });
+ }
+ const approaches=ranges.map(([l,r,y],index)=>crossing(l,r,y,index>0));
+ // This is an independent, deeper boundary. Never add it to the physical edge.
+ const interior=cfg.inset?crossing(site.tableRight,displayX,site.depth-cfg.inset,false):null;
+ const segments=paths.filter(Boolean);
+ const edgeCovered=segments.reduce((n,s)=>n+(s.views.length?s.end-s.x:0),0);
+ const edge=site.tableLeft-site.left+displayX-site.tableRight;
+ const openings=[site.left,site.tableRight].map((start,i)=>{
+  const end=i?displayX:site.tableLeft;
+  const covered=segments.reduce((sum,p)=>sum+(p.views.length&&p.x>=start&&p.end<=end?p.end-p.x:0),0);
+  return {start,end,covered};
+ });
+ return {interior,band,bandCovered,edge,edgeCovered,openings,segments,xs,ys,cells,total,covered,near,nearCovered,overlap,individual,approaches,
+  front,frontCovered,side:total-front,sideCovered:covered-frontCovered,
+  blind:[...blind].sort((a,b)=>b[1]-a[1])};
+}
+const $=id=>document.getElementById(id);
+const colors=['#ff9a79','#63d9ba','#62a9ed'];
+const fmt=value=>Number(value.toFixed(1)).toString();
+const percent=(a,b)=>a===b?'100%':(a/b>.9994?'>99.9%':(100*a/b).toFixed(1)+'%');
+const turn=(p,i)=>!p?(face(i,layout)==='bottom'?'Face C':'Face B'):Math.abs(p)+'° toward '+(face(i,layout)==='bottom'?(p>0?'D':'B'):(p>0?'C':'A'));
+const sq=n=>(n/1e6).toFixed(2);
+const toleranceText=cfg=>cfg.tolerance?'±'+cfg.tolerance+'° aim tolerance':'exact aim';
+const kind=cfg=>cfg.diagonal?'diagonal':'horizontal';
+function plan(cfg,data,id){
+ const scale=.048,x0=44,y0=48,w=site.booth,d=site.depth;
+ const X=x=>+(x0+x*scale).toFixed(3),Y=y=>+(y0+y*scale).toFixed(3);
+ let html=`<defs><pattern id="hatch${id}" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#92a6ad" opacity=".18"/></pattern>
+ <marker id="arrow${id}" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5Z" fill="#ffe5a0"/></marker></defs><g class="map">`;
+ function label(x,y,value,cls='cap',angle=0){
+  html+=`<text transform="translate(${x},${y}) rotate(${angle})" class="${cls}">${value}</text>`;
+ }
+ function rect(x,y,ww,hh,ink,attrs=''){
+  html+=`<rect x="${X(x)}" y="${Y(y)}" width="${ww*scale}" height="${hh*scale}" fill="${ink}" ${attrs}/>`;
+ }
+ function line(ax,ay,bx,by,color,weight,attrs=''){
+  html+=`<line x1="${X(ax)}" y1="${Y(ay)}" x2="${X(bx)}" y2="${Y(by)}" stroke="${color}" stroke-width="${weight}" ${attrs}/>`;
+ }
+ const hatch=(x,y,dx,dy)=>{rect(x,y,dx,dy,'#385664');rect(x,y,dx,dy,`url(#hatch${id})`);};
+ const paths=['','',''];
+ data.cells.forEach((row,j)=>{
+  let start=0;
+  while(start<row.length){
+   let end=start+1;
+   while(end<row.length&&row[end]===row[start])end++;
+   if(row[start]>=0)paths[Math.min(2,row[start])]+=`M${X(data.xs[start])} ${Y(data.ys[j])}H${X(data.xs[end])}V${Y(data.ys[j+1])}H${X(data.xs[start])}Z`;
+   start=end;
+  }
+ });
+ html+='<g shape-rendering="crispEdges">'+paths.map((p,i)=>p?`<path fill="${colors[i]}" d="${p}"/>`:'').join('')+'</g>';
+ for(let x=1000;x<w;x+=1000)line(x,0,x,d,'#0a3944',.7,'opacity=".18"');
+ for(let y=1000;y<d;y+=1000)line(0,y,w,y,'#0a3944',.7,'opacity=".18"');
+ hatch(0,0,site.core,site.wall);
+ rect(0,site.wall,site.left,site.depth-site.wall,'#385664');
+ label(X(3150),Y(2020),'CORE','big');
+ label(X(3150),Y(2700),'7.55 × 4.40 m','hint');
+ label(X(w/2),y0-17,'OPEN A');
+ label(X(w)+30,Y(d/2),'BACK WALL B','cap',90);
+ label(16,Y(d/2),'LEFT WALL','cap',-90);
+ label(X(1350),Y(d)+40,'2.500 m','spanText');
+ label(X(7446),Y(d)+40,'4.692 m','spanText');
+ label(X(4750),Y(d)+65,'OPEN SIDE C');
+ for(const [a,b,r,f] of furniture(cfg)){
+  hatch(a,b,r-a,f-b);
+  if(f-b>=460)label(X((a+r)/2),Y((b+f)/2)+7,a===site.tableLeft?'STAND':'DISPLAY','fixture');
+ }
+ rect(0,0,w,d,'none','stroke="#c0d9dc" stroke-width="2"');
+ line(w,0,w,d,'#cedfe4',4);
+ for(let i=0;i<data.segments.length;){
+  const s=data.segments[i],ok=!!s.views.length;
+  let j=i+1;
+  while(j<data.segments.length&&data.segments[j].x===data.segments[j-1].end&&!!data.segments[j].views.length===ok)j++;
+  line(s.x,d+165,data.segments[j-1].end,d+165,ok?'#ffe5a0':'#e86d9e',10);
+  i=j;
+ }
+ if(cfg.inset){
+  const y=d-cfg.inset;
+  line(site.tableRight,y,displayX,y,'#123442',7);
+  line(site.tableRight,y,displayX,y,'#fff',3.6,'stroke-dasharray="10 6"');
+  for(const x of [site.tableRight,displayX]){
+   html+='<circle cx="'+X(x)+'" cy="'+Y(y)+'" r="5.5" fill="#fff" stroke="#123442" stroke-width="2.6"/>';
+  }
+ }
+ line(site.core,0,site.core,site.wall,'#ffe5a0',4);
+ if(cfg.layout!=='left')line(100,site.wall,site.core,site.wall,'#ffe5a0',4);
+ if(cfg.layout!=='corner')line(site.left,site.wall,site.left,site.depth,'#ffe5a0',4);
+ const mounts=cfg.cameras.map((c,i)=>pose(c,i,cfg.layout));
+ for(const c of mounts){
+  if(!c.on)continue;
+  const angle=rad(c.bearing),dx=Math.cos(angle),dy=Math.sin(angle);
+  const limit=(v,loc,max)=>Math.abs(v)<1e-6?Infinity:(v>0?max-loc-100:loc-100)/Math.abs(v);
+  const reach=Math.min(c.side?2500:2010,limit(dx,c.x,w),limit(dy,c.y,d));
+  if(reach<350)continue;
+  const x=c.x+reach*dx,y=c.y+reach*dy;
+  line(c.x,c.y,x,y,'#112d37',8,'stroke-linecap="round" opacity=".9"');
+  line(c.x,c.y,x,y,'#ffe5a0',4.5,`marker-end="url(#arrow${id})"`);
+ }
+ for(const [i,c] of mounts.entries()){
+  const color=c.on?'#ffe5a0':'#a5b8bd';
+  const x=c.left?900:c.side?Math.max(550,Math.min(c.x-500,5730)):6800;
+  const y=c.left?3700:c.side?3670:Math.max(550,Math.min(3540,c.y));
+  line(c.x,c.y,x,y,color,2.8);
+  html+=`<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="6" fill="${color}" stroke="#102b37" stroke-width="2"/>
+  <circle cx="${X(x)}" cy="${Y(y)}" r="21" fill="${color}" stroke="#102b37" stroke-width="3"/>`;
+  label(X(x),Y(y)+8,i+1,'tagtext');
+ }
+ return html+'</g>';
+}
+const num=id=>{
+ const field=$(id);
+ return Math.max(+field.min,Math.min(+field.max,field.value===''?+field.defaultValue:+field.value));
+};
+const examples=[120,90,70];
+let selected=120,layout='left';
+const descriptions={
+ shared:['Full side C · both openings','Right face, lower-right corner and left wall'],
+ left:['Two front corners + left wall','1 near A · 2 near C · 3 on the left wall'],
+ corner:['Two front views + corner','Two right-face mounts and one looking left from the lower-right corner']
+};
+const faceLabels={bottom:'Bottom face',front:'Right face',left:'Left wall'};
+const measures={bottom:'left of corner',front:'from A',left:'from core toward C'};
+function init(resetPositions=true){
+ const previous=resetPositions?locations(layout):positions.map((_,i)=>num('pos'+i));
+ $('cards').innerHTML=setup(selected,layout).map(([pan,tilt],i)=>`<article><h3><span class="tag">${i+1}</span>${faceLabels[face(i,layout)]}<label><input id="on${i}" type="checkbox" checked> On</label></h3>
+ <label class="row" for="pos${i}">${measures[face(i,layout)]} <output id="position${i}"></output></label>
+ <input type="range" id="pos${i}" value="${previous[i]}" min="0" max="${({bottom:7350,front:4400,left:2300})[face(i,layout)]}" step="50">
+ <label class="row" for="pan${i}">Pan <output id="turn${i}"></output></label>
+ <input type="range" id="pan${i}" value="${pan}" min="-85" max="85" step="1">
+ <label class="row" for="tilt${i}">Tilt <output id="pitch${i}"></output></label>
+ <input type="range" id="tilt${i}" value="${tilt}" min="5" max="80" step="1">
+ <p class="intro" id="alone${i}"></p></article>`).join('');
+}
+function configuration(){
+ return {layout,inset:layout==='left'?+$('inset').value:0,table:num('table'),height:num('height')*foot,blocks:num('block')*foot,tolerance:+$('tolerance').value,
+ diagonal:$('rating').value==='d',
+ cameras:positions.map((_,i)=>({pos:num('pos'+i),pan:num('pan'+i),tilt:num('tilt'+i),
+    angle:selected,on:$('on'+i).checked}))};
+}
+let lastCompare='';
+function comparison(cfg){
+ const locked=$('locked').checked;
+ const panels=examples.map(angle=>({...cfg,cameras:cfg.cameras.map((c,i)=>{
+  const [pan,tilt]=locked?[c.pan,c.tilt]:setup(angle,layout)[i];
+  return {pan,tilt,pos:c.pos,on:true,angle};
+ })}));
+ const key=JSON.stringify([panels,locked]);
+ if(key===lastCompare)return;
+ lastCompare=key;
+ $('insideChoice').hidden=layout!=='left';
+ $('planTitle').textContent=descriptions[layout][0];
+ document.querySelectorAll('[data-layout]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.layout===layout)));
+ $('compareNote').textContent=fmt(cfg.height/foot)+' ft high  ·  '+kind(cfg)+' FOV  ·  '+toleranceText(cfg)+'  ·  '+(locked?'identical aim':'aim adjusted for each lens');
+
+ $('triptych').innerHTML=panels.map(c=>{
+  const m=measure(c),a=c.cameras[0].angle;
+  return `<section><h3>3 × ${a}°</h3>
+  <svg viewBox="0 0 675 443" role="img" aria-label="Three ${a} degree cameras">${plan(c,m,a)}</svg>
+  <div class="pair"><div><span>Front floor</span><b>${percent(m.frontCovered,m.front)}</b></div>
+  <div><span>Side C floor</span><b>${percent(m.bandCovered,m.band)}</b></div></div>
+  <p>${percent(m.edgeCovered,m.edge)} of the walkable edge on C</p></section>`;
+ }).join('');
+ $('compareFoot').innerHTML='<b>'+descriptions[layout][1]+'</b> &nbsp; · &nbsp; The bars below test 7.192 m of walkable edge with a 0.6 m approach and departure.<br>'+(cfg.inset?'The dashed line is an optional boundary '+(cfg.inset/1000).toFixed(2)+' m inside the wider opening. ':'')+'Simulated framing only. Assumed stand depth '+cfg.table+' mm and height '+fmt(cfg.blocks/foot)+' ft.';
+ $('mode').textContent='All three examples use the mount positions below, with all cameras on. '+(locked?'Pan and tilt follow the layout below. Change the lens while keeping the aim fixed.':'Each example uses its own starting angles. Custom aim and camera switches affect the detailed view only.');
+}
+function update(){
+ const cfg=configuration(),data=measure(cfg);
+ comparison(cfg);
+ document.querySelectorAll('[data-fov]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.fov===selected)));
+ const enabled=cfg.cameras.filter(c=>c.on).length;
+ $('title').textContent=enabled+' × '+selected+'° '+kind(cfg)+' at '+fmt(cfg.height/foot)+' ft';
+ $('sub').textContent='Front '+sq(data.front)+' m²  ·  Side C '+sq(data.band)+' m²  ·  '+toleranceText(cfg);
+ $('nearRate').textContent=percent(data.frontCovered,data.front);
+ $('nearArea').textContent=sq(data.frontCovered)+' of '+sq(data.front)+' m²';
+ $('allRate').textContent=percent(data.bandCovered,data.band);
+ $('allArea').textContent=sq(data.bandCovered)+' of '+sq(data.band)+' m²';
+ $('positions').innerHTML=cfg.cameras.map((c,i)=>{
+   $('position'+i).textContent=c.pos+' mm';
+   $('turn'+i).textContent=turn(c.pan,i);
+   $('pitch'+i).textContent=c.tilt+'° down';
+   $('alone'+i).textContent=c.on?'Covers '+percent(data.individual[i],data.total)+' of the open floor on its own.':'Camera disabled in the detailed view.';
+   return `<div class="mount ${c.on?'':'muted'}"><span class="tag">${i+1}</span><div><b>${c.pos.toLocaleString('en-US')} mm ${measures[face(i,layout)]}${c.on?'':' · Off'}</b>
+   <p>${turn(c.pan,i)} · ${c.tilt}° down</p></div></div>`;
+ }).join('');
+ const gap=data.edge-data.edgeCovered;
+ const inside=data.interior?Math.max(...data.interior):0;
+ $('gap').innerHTML='<b>'+percent(data.edgeCovered,data.edge)+' of Open C framed for crossings</b>'+(gap?(gap/1000).toFixed(3)+' m of physical edge lacks a full crossing view.':'Walk-test both openings and the stand corners.');
+ $('checks').innerHTML=data.openings.map(({start,end,covered},i)=>{
+  const lengths=data.approaches[1+i].map((len,k)=>len+(i?data.approaches[3][k]:0));
+  const n=Math.max(...lengths);
+  const detail=n?'Camera '+(lengths.indexOf(n)+1)+' frames '+(n/1000).toFixed(3)+' of '+((end-start)/1000).toFixed(3)+' m':'No full path in one view';
+  return '<div class="check"><b>'+['Left of stand','Right of stand'][i]+' · '+percent(covered,end-start)+'</b>'+detail+'</div>';
+ }).join('');
+ const optional=data.interior?'Dashed line '+(cfg.inset/1000).toFixed(2)+' m inside the wider opening. '+(inside?'Camera '+(data.interior.indexOf(inside)+1)+' frames '+percent(inside,displayX-site.tableRight)+' of this line.':'No complete approach and departure.')+' This measures deeper visits and can miss people who turn back.':'The two floor areas overlap at the front corner. Assign each crossing to one feed.';
+ $('caption').textContent='Yellow bars mark framed crossings. Pink marks gaps. '+optional;
+ $('floor').innerHTML=plan(cfg,data,'detail');
+}
+$('reset').onclick=()=>{
+ document.querySelectorAll('input[type=number]').forEach(n=>n.value=n.defaultValue);
+ $('inset').value='1250';$('rating').value='d';$('tolerance').value='3';$('locked').checked=false;
+ selected=120;layout='left';init();update();
+};
+document.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{
+ layout=b.dataset.layout; init(); update();
+});
+document.querySelectorAll('[data-fov]').forEach(b=>b.onclick=()=>{
+ selected=+b.dataset.fov;
+ if(!$('locked').checked)init(false);
+ update();
+});
+document.addEventListener('input',update);
+document.addEventListener('change',e=>{
+ if(e.target.type==='number'){
+  const n=e.target;
+  n.value=n.id==='table'?Math.round(num(n.id)/50)*50:Math.round(num(n.id)*2)/2;
+ }
+ update();
+});
+init();
+update();
+</script>
+</body></html>

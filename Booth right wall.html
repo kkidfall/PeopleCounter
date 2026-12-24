@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Booth plan · Three cameras along the core</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.45 system-ui,-apple-system,sans-serif;color:#132f38;background:#edf3f1;--ink:#112d37;--text:#4d676c;--green:#007761}
+body{margin:0}main{max-width:1220px;margin:0 auto;padding:22px 24px 40px}
+header,.row,.presets,.legend,summary,article h3{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin:0 0 17px}h1,h2,h3,p{margin:0}h1{font-size:29px;letter-spacing:-1px;line-height:1.24;margin:4px 0}h2{font-size:20px;letter-spacing:-.45px}h3{font-size:16px;letter-spacing:-.25px}
+small,.eyebrow{font-size:11px;font-weight:770;letter-spacing:1.45px;color:var(--green);text-transform:uppercase}header p,.foot,.intro{font-size:14px;color:var(--text)}
+button,select,input{font:inherit;color:inherit;max-width:100%;accent-color:var(--green)}button,select,input[type=number]{border:1px solid #b6c9c8;background:white;border-radius:8px;padding:7px 11px}
+button,select,summary,input[type=checkbox],input[type=range]{cursor:pointer}button:hover,select:hover{border-color:#007761}button{font-size:13px;font-weight:620}
+.head{padding:17px 24px;min-height:126px;display:flex;align-items:center;justify-content:space-between;gap:28px}
+.locator{width:280px;max-width:35%;display:block}
+.eyebrow{font-size:12px;letter-spacing:1.55px}
+.head h2{font-size:25px;line-height:1.18;margin:3px 0 6px;letter-spacing:-.8px}
+.overview{display:grid;grid-template-columns:minmax(0,1.43fr) minmax(380px,1fr);align-items:stretch}
+#scene{background:#102b37;display:flex;flex-direction:column;justify-content:center;padding:6px 14px 18px;position:relative}
+#floor{width:100%;display:block;min-width:0}
+svg text{font-family:system-ui,sans-serif;text-anchor:middle;font-size:15px;fill:#ecf7f7}
+.legend{color:white;font-size:13px;justify-content:center;gap:18px;flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:6px}.legend i{display:inline-block;width:13px;height:13px;border-radius:4px}
+#summary{background:#f7faf9;padding:22px 22px 16px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{background:white;border:1px solid #cddfd9;border-radius:12px;padding:12px 13px;color:#426067;font-size:13px}
+.metric b{display:block;font-size:36px;line-height:1.14;letter-spacing:-1.45px;color:var(--ink);font-variant-numeric:tabular-nums;margin:4px 0}
+.metric:first-child{background:#d7f6ee;border-color:#acded2;color:#165447}.metric:first-child b{color:#006554}
+.metric strong{font-size:14px;color:var(--ink)}.metric span{font-size:12px}
+#summary h3{font-size:17px}.mount{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid #d9e4e2}.mount:last-child{border:none;padding-bottom:0}
+.tag{flex-shrink:0;width:27px;height:27px;display:inline-grid;place-items:center;border-radius:50%;color:#102b37;background:#ffe5a0;font-weight:780;font-size:14px}
+.mount p{font-size:13px;color:var(--text);margin-top:3px;line-height:1.5}.mount b{font-size:15px}.muted{opacity:.55}
+#gap{color:#6e4316;background:#fff0da;padding:11px 14px;border-radius:10px;font-size:13px}
+.presets{margin:20px 0 12px;flex-wrap:wrap}.presets div{display:flex;gap:6px;flex-wrap:wrap}
+.options{background:white;border-radius:13px;border:1px solid #ccdcda;padding:16px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.options label{display:flex;align-items:center;gap:7px;font-size:14px}input[type=number]{width:75px}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+article,details{background:white;border:1px solid #cedbda;border-radius:13px;padding:16px}article h3{margin-bottom:12px;justify-content:flex-start}
+article h3 label{font-size:13px;margin-left:auto;font-weight:540;letter-spacing:0}input[type=checkbox]{vertical-align:middle;width:16px;height:16px}
+article .row{font-size:13px;margin-top:10px}input[type=range]{display:block;width:100%;margin:4px 0;padding:0}
+output{font-weight:650;color:#0c6254;font-variant-numeric:tabular-nums}
+summary{justify-content:flex-start;font-weight:650}summary:before{content:'+';color:var(--green)}details[open] summary:before{content:'−'}details .options{border:0;padding:14px 0}
+.foot{margin:16px 3px;line-height:1.6}.foot p+p{margin-top:8px}a{color:#006c5e}
+@media(max-width:930px){.overview{grid-template-columns:1fr}#summary{padding:18px}#cards{grid-template-columns:1fr}#floor{max-height:600px}}
+@media(max-width:610px){main{padding:12px}.head{padding:14px 16px;display:grid;gap:10px}.head h2{font-size:22px}.locator{max-width:100%;width:215px}header{flex-wrap:wrap}.legend{font-size:12px;gap:10px}#scene{padding:8px 4px 14px}h1{font-size:25px}.metric{padding:9px}.metric b{font-size:30px}#caption{padding:12px 15px}}
+@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white}main{padding:0}header,.presets,.options,#cards,details,button,a{display:none}.overview{grid-template-columns:1.4fr 1fr}#board{break-inside:avoid}#summary{padding:12px}.metric b{font-size:28px}}
+.panel{background:white;border-radius:19px;border:1px solid #c4d5d2;overflow:hidden}
+#comparison .head,.panel .head{min-height:118px;padding:14px 25px}
+.locator{width:238px}
+#triptych{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));color:white;background:#102b37}
+#triptych section{padding:18px 9px 10px;text-align:center}
+#triptych section+section{border-left:1px solid #42616a}
+#triptych h3{font-size:24px;line-height:1.05;letter-spacing:-.6px}
+#triptych svg{width:100%;display:block}
+#triptych .pair{display:flex;justify-content:space-around;margin:6px 0 4px}
+.pair span{display:block;font-size:13px;color:#cce1e8}
+.pair b{font:700 27px/1.3 system-ui;letter-spacing:-1px;color:white}
+.pair div:first-child b{color:#83f5d3}
+#triptych p{font-size:13px;color:#cee6eb}
+#comparison .legend{background:#102b37;padding:15px 10px 18px;border-top:1px solid #365662}
+.note{font-size:13px;color:#405d62;padding:14px 23px;line-height:1.6}
+.head p{max-width:780px}
+#mode{margin-top:9px}.presets label{font-size:14px}
+button[aria-pressed="true"]{background:#026952;color:white;border-color:#026952}
+#floor{max-height:550px}
+.locator text{fill:#184c4b;font-size:14px;font-weight:710}
+.map .cap{font-size:15px;letter-spacing:.65px;font-weight:680;fill:#ecf7f7}
+.map .hint{font-size:14px;fill:#c8dade;font-weight:490}
+.map .tagtext{font-size:16px;fill:#102b37;font-weight:800}
+#summary{gap:12px}
+@media(max-width:930px){#triptych h3{font-size:21px}.pair b{font-size:23px}.pair span,#triptych p{font-size:12px}}
+@media(max-width:735px){#triptych{grid-template-columns:1fr}#triptych section+section{border-left:0;border-top:1px solid #42616a}#triptych svg{max-height:420px}.head{display:grid;gap:8px}.locator{max-width:100%}.panel .head{padding:14px 16px}}
+@media print{.presets,#mode,.options,details,#cards{display:none}.panel{break-inside:avoid}.panel+.panel,#board{break-before:page}#triptych{grid-template-columns:repeat(3,minmax(0,1fr))}.head{display:flex}#triptych section+section{border-left:1px solid #42616a;border-top:0}#triptych h3{font-size:18px}.pair span,#triptych p{font-size:11px}.pair b{font-size:22px}.locator{width:200px}}
+</style>
+</head>
+<body><main>
+<header><div><small>Camera planner &nbsp; / &nbsp; 40 × 22 ft booth</small><h1>Coverage along the core wall</h1>
+<p>Compare three identical cameras per layout, with each lens aimed for the right-hand floor.</p></div>
+<button id="reset">Restore initial setup</button></header>
+<section id="comparison" class="panel" aria-label="Three camera lens examples">
+<div class="head"><div><div class="eyebrow">Right of the core &nbsp; / &nbsp; 12,192 × 6,705 mm booth</div>
+<h2>Three cameras at each field of view</h2><p class="intro" id="compareNote"></p></div>
+<svg class="locator" viewBox="0 0 332 166" id="locator" role="img" aria-label="Full booth, with the open area to the right of the core highlighted"></svg></div>
+<div id="triptych"></div>
+<div class="legend"><span><i style="background:#63d9ba"></i>One view</span><span><i style="background:#62a9ed"></i>Two or more views</span><span><i style="background:#ff9a79"></i>Framing gap</span><span><i style="border:2px dashed #e6f7f4"></i>Priority strip</span></div>
+<div class="note" id="compareFoot"></div></section>
+<div class="presets"><h2>Compare lenses</h2><label><input type="checkbox" id="locked"> Use the same aim for all three examples</label></div>
+<div class="options">
+<label>Mount height, ft <input id="height" type="number" value="10" min="7" max="20" step=".5"></label>
+<label>Lens rating <select id="rating"><option value="d">Diagonal · 16:9</option><option value="h">Horizontal · 16:9</option></select></label>
+<label>Aim tolerance <select id="tolerance"><option value="0">Exact aim</option><option value="3" selected>±3°</option><option value="5">±5°</option></select></label>
+<label>Display height, ft <input id="block" type="number" min="0" max="10" value="4" step=".5"></label>
+</div>
+<p class="intro" id="mode"></p>
+<div class="presets"><h2>Inspect one layout</h2><div>
+<button data-fov="120">3 × 120°</button><button data-fov="90">3 × 90°</button><button data-fov="70">3 × 70°</button></div></div>
+<section id="board" class="panel" aria-label="Adjustable layout">
+<div class="head"><div><div class="eyebrow">Mounting guide &nbsp; / &nbsp; Right of the core</div>
+<h2 id="title"></h2><p id="sub" class="intro"></p></div>
+<svg class="locator" viewBox="0 0 332 166" id="detailLocator" role="img" aria-label="Mount positions on the core wall"></svg></div>
+<div class="overview">
+<div id="scene">
+<svg id="floor" viewBox="0 0 456 516" role="img" aria-label="Estimated standing person framing on the right-hand floor"></svg>
+<div class="legend"><span><i style="background:#63d9ba"></i>One view</span><span><i style="background:#62a9ed"></i>Two or more</span><span><i style="background:#ff9a79"></i>Framing gap</span></div>
+</div>
+<div id="summary">
+<div class="metrics" aria-live="polite">
+<div class="metric"><strong>Wall strip</strong><b id="nearRate"></b><span id="nearArea"></span></div>
+<div class="metric"><strong>Right-hand floor</strong><b id="allRate"></b><span id="allArea"></span></div>
+</div>
+<div><h3>Mounts measured from open side A</h3><div id="positions"></div></div>
+<div id="gap"></div>
+<div><h3>Crossing checks</h3><p class="intro" id="checks"></p></div>
+</div></div>
+<div class="note" id="caption"></div>
+</section>
+<div id="cards"></div>
+<details open><summary>Dimensions, assumptions and setup</summary>
+<div class="foot"><p><b>Measured floor.</b> Side A is at the top. The core spans 7,550 × 4,400 mm. The two displays against back wall B each occupy 2,400 × 1,400 mm, leaving 3,905 mm between them. The right-hand floor measures 4,642 × 6,705 mm before removing those footprints. The dashed strip is the first 2,242 mm beside the full 4,400 mm core wall. Other floor space is outside this study. The small locator omits interior partitions and the side C stand outside the study.</p>
+<p><b>Aim.</b> Start facing wall B, perpendicular to the core. Pan toward side A or C, then tilt down from horizontal. Arrows show direction only. Check that mounts clear the wall, signage and lights. Mount height, display height, aim and bracket positions are assumptions. Use the actual lens rating in the selected camera mode. The calculations assume an undistorted rectilinear 16:9 image. Wide lenses may distort or crop the edges.</p>
+<p><b>Estimated framing.</b> At each grid cell centre, one camera must fit a 6 ft upright person with 9 in to either side in image space, leaving 5% free at every image edge. Display footprints are excluded and sightlines to the feet are checked against display height. Grid cells are up to 50 mm wide and area-weighted. Aim tolerance checks all nine combinations of centred and offset pan and tilt. The percentages describe floor area. Crowds, posture, lighting, focus and tracking quality still affect counts.</p>
+<p><b>Crossings.</b> For the 2,242 mm lane only, the check estimates how much width the best single camera frames for a straight walk from 600 mm outside to 600 mm inside each edge. It assumes clear aisle space. Side C continues to the left beyond the lane. Walk both directions alone and in groups. Count each physical crossing on one feed to avoid duplicate totals. The other views can provide context. This page operates offline and never changes live camera settings.</p></div>
+</details>
+</main>
+<script>
+'use strict';
+// All length calculations use millimetres. Origin at the top right corner of
+// the core on side A. +x toward wall B, +y toward open side C.
+const foot=304.8;
+const site={booth:12192,depth:6705,core:7550,wall:4400,strip:2242,stand:2400,end:1400};
+const width=site.booth-site.core, bottom=site.depth-site.end;
+const displays=[[site.strip,0,width,site.end],[site.strip,bottom,width,site.depth]];
+const positions=[150,2200,4250];
+// Rows are pan from outward normal (+ toward C), tilt below horizontal, FOV.
+const presets={
+ '120':[[45,44,120],[27,33,120],[-45,47,120]],
+ '90':[[70,30,90],[20,34,90],[-70,33,90]],
+ '70':[[67,24,70],[7,28,70],[-67,29,70]],
+};
+function example(key='90'){
+ return {height:10*foot,blocks:4*foot,tolerance:3,diagonal:true,
+ cameras:presets[key].map(([pan,tilt,angle],i)=>({pos:positions[i],pan,tilt,angle,on:true}))};
+}
+const rad=x=>x*Math.PI/180;
+function optics(cam,cfg){
+ const offsets=cfg.tolerance?[-cfg.tolerance,0,cfg.tolerance]:[0];
+ const h=Math.tan(rad(cam.angle/2))*(cfg.diagonal?16/Math.hypot(16,9):1)*.9;
+ const views=[];
+ for(const p of offsets)for(const t of offsets){
+  const pan=rad(cam.pan+p),tilt=rad(cam.tilt+t);
+  views.push([Math.sin(pan),Math.cos(pan),Math.sin(tilt),Math.cos(tilt)]);
+ }
+ return {...cam,h,v:h*9/16,views};
+}
+function blocked(x,y,cam,cfg){
+ if(x<site.strip || cfg.blocks===0)return false;
+ const dy=y-cam.pos;
+ for(const [left,back,right,front] of displays){
+  let start=Math.max(1-cfg.blocks/cfg.height,left/x,0),end=Math.min(1,right/x);
+  if(dy===0){
+   if(cam.pos<back||cam.pos>front)continue;
+  }else{
+   const a=(back-cam.pos)/dy,b=(front-cam.pos)/dy;
+   start=Math.max(start,Math.min(a,b));
+   end=Math.min(end,Math.max(a,b));
+  }
+  if(start<end)return true;
+ }
+ return false;
+}
+// Check both endpoints of an upright segment. Horizontal clearance is
+// 9 inches either side along camera right. h,v already include edge margin.
+function sees(x,y,cam,cfg){
+ if(!cam.on || blocked(x,y,cam,cfg))return false;
+ const dy=y-cam.pos,headDrop=cfg.height-6*foot;
+ for(const [sp,cp,st,ct] of cam.views){
+  const forward=x*cp+dy*sp,side=Math.abs(dy*cp-x*sp)+.75*foot;
+  const head=forward*ct+headDrop*st,feet=forward*ct+cfg.height*st;
+  if(head<=0 || side>head*cam.h || Math.abs(headDrop*ct-forward*st)>head*cam.v ||
+     feet<=0 || side>feet*cam.h || Math.abs(cfg.height*ct-forward*st)>feet*cam.v)return false;
+ }
+ return true;
+}
+// Partition at every measured edge, so partial grid cells carry their real area.
+function cuts(edges,step=50){
+ const out=[0];
+ for(const edge of edges){
+  while(out.at(-1)+step<edge)out.push(out.at(-1)+step);
+  out.push(edge);
+ }
+ return out;
+}
+function measure(cfg,step=50){
+ const xs=cuts([site.strip,width],step),ys=cuts([site.end,site.wall,bottom,site.depth],step);
+ const cameras=cfg.cameras.map(c=>optics(c,cfg));
+ let total=0,covered=0,near=0,nearCovered=0,overlap=0;
+ const cells=[],individual=[0,0,0],blind=new Map();
+ for(let j=0;j<ys.length-1;j++){
+  const y=(ys[j]+ys[j+1])/2,row=[];
+  for(let i=0;i<xs.length-1;i++){
+   const x=(xs[i]+xs[i+1])/2;
+   if(x>=site.strip && (y<site.end||y>=bottom)){row.push(-1);continue;}
+   const area=(ys[j+1]-ys[j])*(xs[i+1]-xs[i]);
+   let count=0;
+   for(let c=0;c<3;c++)if(sees(x,y,cameras[c],cfg)){count++;individual[c]+=area;}
+   row.push(count);
+   total+=area;
+   if(count)covered+=area;
+   if(count>1)overlap+=area;
+   const priority=x<site.strip && y<site.wall;
+   if(priority){near+=area;if(count)nearCovered+=area;}
+   if(!count){
+    const name=priority?'along the core wall':x>=site.strip?'between the displays':'toward open side C';
+    blind.set(name,(blind.get(name)||0)+area);
+   }
+  }
+  cells.push(row);
+ }
+ // Require a single view to see a straight approach over the whole 1.2 m
+ // segment. The pinhole frustum is convex. No displays lie within this lane.
+ const approaches=[0,site.depth].map(y=>cameras.map(c=>{
+  let span=0;
+  for(let i=0;xs[i]<site.strip;i++){
+   const x=(xs[i]+xs[i+1])/2;
+   if(sees(x,y-600,c,cfg)&&sees(x,y+600,c,cfg))span+=xs[i+1]-xs[i];
+  }
+  return span;
+ }));
+ return {xs,ys,cells,total,covered,near,nearCovered,overlap,individual,approaches,
+  blind:[...blind].sort((a,b)=>b[1]-a[1])};
+}
+const $=id=>document.getElementById(id);
+const colors=['#ff9a79','#63d9ba','#62a9ed'];
+const fmt=value=>Number(value.toFixed(1)).toString();
+const percent=(a,b)=>a===b?'100%':(a/b>.9994?'>99.9%':(100*a/b).toFixed(1)+'%');
+const turn=p=>!p?'Straight out':Math.abs(p)+'° toward '+(p>0?'C':'A');
+const sq=n=>(n/1e6).toFixed(2);
+const toleranceText=cfg=>cfg.tolerance?'±'+cfg.tolerance+'° aim tolerance':'exact aim';
+const kind=cfg=>cfg.diagonal?'diagonal':'horizontal';
+function locator(cfg){
+ const s=236/site.booth,x=48+site.core*s,y=18,h=site.depth*s;
+ return `<rect x="48" y="18" width="236" height="${h}" fill="#dfe8e7" stroke="#89a8a9"/>
+ <rect x="48" y="18" width="${x-48}" height="${site.wall*s}" fill="#45616b"/>
+ <text x="${(48+x)/2}" y="65" style="fill:white">Core</text>
+ <rect x="${x}" y="18" width="${width*s}" height="${h}" fill="#89e5cb" stroke="#036555" stroke-width="1.4"/>
+ ${displays.map(([a,b,r,f])=>`<rect x="${x+a*s}" y="${y+b*s}" width="${(r-a)*s}" height="${(f-b)*s}" fill="#758f93"/>`).join('')}
+ <text x="${(x+284)/2}" y="87">Focus</text><text x="166" y="13">Open A</text>
+ <text x="166" y="163">Open C</text><text transform="translate(28 83) rotate(-90)">Open D</text>
+ <text transform="translate(307 83) rotate(90)">Wall B</text>
+ <line x1="${x}" y1="18" x2="${x}" y2="${18+site.wall*s}" stroke="#116755" stroke-width="4"/>
+ ${cfg.cameras.map(c=>c.on?`<circle cx="${x}" cy="${y+c.pos*s}" r="4.5" fill="#ffe5a0" stroke="#203f49" stroke-width="1.6"/>`:'').join('')}`;
+}
+function plan(cfg,data,id){
+ const scale=.064,x0=102,y0=43,w=width,d=site.depth;
+ const X=x=>+(x0+x*scale).toFixed(3),Y=y=>+(y0+y*scale).toFixed(3);
+ let html=`<defs><pattern id="hatch${id}" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#92a6ad" opacity=".18"/></pattern>
+ <marker id="arrow${id}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#ffe5a0"/></marker></defs><g class="map">`;
+ function label(x,y,value,cls='cap',angle=0){
+  html+=`<text transform="translate(${x},${y}) rotate(${angle})" class="${cls}">${value}</text>`;
+ }
+ function rect(x,y,ww,hh,ink,attrs=''){
+  html+=`<rect x="${X(x)}" y="${Y(y)}" width="${ww*scale}" height="${hh*scale}" fill="${ink}" ${attrs}/>`;
+ }
+ function line(ax,ay,bx,by,color,weight,attrs=''){
+  html+=`<line x1="${X(ax)}" y1="${Y(ay)}" x2="${X(bx)}" y2="${Y(by)}" stroke="${color}" stroke-width="${weight}" ${attrs}/>`;
+ }
+ const hatch=(x,y,dx,dy)=>{rect(x,y,dx,dy,'#385664');rect(x,y,dx,dy,`url(#hatch${id})`);};
+ hatch(-1390,0,1390,site.wall);
+ label(47,Y(site.wall/2)-4,'CORE');
+ label(47,Y(site.wall/2)+17,'4.40 m','hint');
+ label(X(site.strip/2),y0-16,'OPEN A');
+ label(X((site.strip+w)/2),y0-16,'4.642 m span','hint');
+ label(X(w/2),Y(d)+28,'OPEN C');
+ label(X(w)+30,Y(d/2),'BACK WALL B   ·   6.705 m','cap',90);
+ label(50,Y((d+site.wall)/2)-4,'Other','hint');
+ label(50,Y((d+site.wall)/2)+16,'floor','hint');
+ const paths=['','',''];
+ data.cells.forEach((row,j)=>{
+  let start=0;
+  while(start<row.length){
+   let end=start+1;
+   while(end<row.length&&row[end]===row[start])end++;
+   if(row[start]>=0)paths[Math.min(2,row[start])]+=`M${X(data.xs[start])} ${Y(data.ys[j])}H${X(data.xs[end])}V${Y(data.ys[j+1])}H${X(data.xs[start])}Z`;
+   start=end;
+  }
+ });
+ html+='<g shape-rendering="crispEdges">'+paths.map((p,i)=>p?`<path fill="${colors[i]}" d="${p}"/>`:'').join('')+'</g>';
+ for(let x=1000;x<w;x+=1000)line(x,0,x,d,'#0a3944',.7,'opacity=".18"');
+ for(let y=1000;y<d;y+=1000)line(0,y,w,y,'#0a3944',.7,'opacity=".18"');
+ for(const [a,b,r,f] of displays){
+  hatch(a,b,r-a,f-b);
+  label(X((a+r)/2),Y((b+f)/2)-4,'DISPLAY');
+  label(X((a+r)/2),Y((b+f)/2)+17,'2.4 × 1.4 m','hint');
+ }
+ rect(0,0,w,d,'none','stroke="#b9d4d8" stroke-width="1.6"');
+ rect(0,0,site.strip,site.wall,'none','stroke="#133746" stroke-dasharray="6 5" stroke-width="2.7"');
+ line(w,0,w,d,'#cedfe4',4);
+ line(0,0,0,site.wall,'#ffe5a0',4);
+ for(const c of cfg.cameras){
+  if(!c.on)continue;
+  const angle=rad(c.pan),dy=Math.sin(angle);
+  const reach=Math.min(1770,Math.max(0,(dy>0?d-80-c.pos:c.pos-80)/Math.max(1e-6,Math.abs(dy))));
+  if(reach<375)continue;
+  const x=reach*Math.cos(angle),y=c.pos+reach*dy;
+  line(0,c.pos,x,y,'#162f3c',5.5,'stroke-linecap="round" opacity=".9"');
+  line(0,c.pos,x,y,'#ffe5a0',2.8,`marker-end="url(#arrow${id})"`);
+ }
+ for(const [i,c] of cfg.cameras.entries()){
+  html+=`<circle cx="${x0}" cy="${Y(c.pos)}" r="16" fill="${c.on?'#ffe5a0':'#aab9bd'}" stroke="#102b37" stroke-width="3"/>`;
+  label(x0,Y(c.pos)+5.5,i+1,'tagtext');
+ }
+ return html+'</g>';
+}
+const num=id=>{
+ const field=$(id);
+ return Math.max(+field.min,Math.min(+field.max,field.value===''?+field.defaultValue:+field.value));
+};
+const examples=[120,90,70];
+let selected=90;
+function init(resetPositions=true){
+ const previous=resetPositions?positions:positions.map((_,i)=>num('pos'+i));
+ $('cards').innerHTML=presets[selected].map(([pan,tilt],i)=>`<article><h3><span class="tag">${i+1}</span>${['Near A','Middle','Toward C'][i]}<label><input id="on${i}" type="checkbox" checked> On</label></h3>
+ <label class="row" for="pos${i}">From side A <output id="position${i}"></output></label>
+ <input type="range" id="pos${i}" value="${previous[i]}" min="0" max="4400" step="50">
+ <label class="row" for="pan${i}">Pan <output id="turn${i}"></output></label>
+ <input type="range" id="pan${i}" value="${pan}" min="-85" max="85" step="1">
+ <label class="row" for="tilt${i}">Tilt <output id="pitch${i}"></output></label>
+ <input type="range" id="tilt${i}" value="${tilt}" min="5" max="80" step="1">
+ <p class="intro" id="alone${i}"></p></article>`).join('');
+}
+function configuration(){
+ return {height:num('height')*foot,blocks:num('block')*foot,tolerance:+$('tolerance').value,
+ diagonal:$('rating').value==='d',
+ cameras:positions.map((_,i)=>({pos:num('pos'+i),pan:num('pan'+i),tilt:num('tilt'+i),
+    angle:selected,on:$('on'+i).checked}))};
+}
+let lastCompare='';
+function comparison(cfg){
+ const locked=$('locked').checked;
+ const panels=examples.map(angle=>({...cfg,cameras:cfg.cameras.map((c,i)=>{
+  const [pan,tilt]=locked?[c.pan,c.tilt]:presets[angle][i];
+  return {pan,tilt,pos:c.pos,on:true,angle};
+ })}));
+ const key=JSON.stringify([panels,locked]);
+ if(key===lastCompare)return;
+ lastCompare=key;
+ $('compareNote').textContent=fmt(cfg.height/foot)+' ft high  ·  '+kind(cfg)+' FOV  ·  '+toleranceText(cfg)+'  ·  '+(locked?'identical aim':'aim adjusted for each lens');
+ $('locator').innerHTML=locator(panels[0]);
+ $('triptych').innerHTML=panels.map(c=>{
+  const m=measure(c),a=c.cameras[0].angle;
+  return `<section><h3>3 × ${a}°</h3>
+  <svg viewBox="0 0 456 516" role="img" aria-label="Three ${a} degree cameras">${plan(c,m,a)}</svg>
+  <div class="pair"><div><span>Wall strip</span><b>${percent(m.nearCovered,m.near)}</b></div>
+  <div><span>Right-hand floor</span><b>${percent(m.covered,m.total)}</b></div></div>
+  <p>${percent(m.overlap,m.total)} of floor in multiple views</p></section>`;
+ }).join('');
+ $('compareFoot').innerHTML='<b>Wall strip</b> &nbsp; 2.242 × 4.400 m beside the core. &nbsp; <b>Right-hand floor</b> &nbsp; 24.40 m² including the strip and excluding both displays.<br>Percentages estimate full-body framing for a 6 ft person. Verify actual counts on site, especially at the wall and display corners.';
+ $('mode').textContent='All three examples use the mount positions below, with all cameras on. '+(locked?'Pan and tilt follow the layout below. Change the lens while keeping the aim fixed.':'Each example uses its own starting angles. Custom aim and camera switches affect the detailed view only.');
+}
+function update(){
+ const cfg=configuration(),data=measure(cfg);
+ comparison(cfg);
+ document.querySelectorAll('[data-fov]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.fov===selected)));
+ const enabled=cfg.cameras.filter(c=>c.on).length;
+ $('title').textContent=enabled+' × '+selected+'° '+kind(cfg)+' at '+fmt(cfg.height/foot)+' ft';
+ $('sub').textContent='4.400 m core wall  ·  2.242 m priority width  ·  '+toleranceText(cfg);
+ $('nearRate').textContent=percent(data.nearCovered,data.near);
+ $('nearArea').textContent=sq(data.nearCovered)+' of '+sq(data.near)+' m²';
+ $('allRate').textContent=percent(data.covered,data.total);
+ $('allArea').textContent=sq(data.covered)+' of '+sq(data.total)+' m²';
+ $('positions').innerHTML=cfg.cameras.map((c,i)=>{
+   $('position'+i).textContent=c.pos+' mm';
+   $('turn'+i).textContent=turn(c.pan);
+   $('pitch'+i).textContent=c.tilt+'° down';
+   $('alone'+i).textContent=c.on?'Covers '+percent(data.individual[i],data.total)+' of the right-hand floor on its own.':'Camera disabled in the detailed view.';
+   return `<div class="mount ${c.on?'':'muted'}"><span class="tag">${i+1}</span><div><b>${c.pos.toLocaleString('en-US')} mm${c.on?'':' · Off'}</b>
+   <p>${turn(c.pan)} · ${c.tilt}° down</p></div></div>`;
+ }).join('');
+ $('gap').textContent=!enabled?'Enable a camera below to see coverage.':data.blind.length?
+  'The largest framing gap is '+data.blind[0][0]+' ('+sq(data.blind[0][1])+' m² in that area).':'All grid points fit the framing model. Walk-test the ends, corners and middle of the wall.';
+ $('checks').textContent=data.approaches.map((spans,i)=>{
+  const n=Math.max(...spans);
+  return 'Side '+(i?'C':'A')+' · '+(n?'camera '+(1+spans.indexOf(n))+' frames '+percent(n,site.strip):'no full path')+'.';
+ }).join(' ')+' Checks cover the 2.242 m lane with 0.6 m of walking space on each side of the line.';
+ $('caption').textContent='The dashed outline marks the wall strip. '+percent(data.overlap,data.total)+' of the right-hand floor appears in multiple views. Assign each physical crossing to a single camera.';
+ $('detailLocator').innerHTML=locator(cfg);
+ $('floor').innerHTML=plan(cfg,data,'detail');
+}
+$('reset').onclick=()=>{
+ document.querySelectorAll('input[type=number]').forEach(n=>n.value=n.defaultValue);
+ $('rating').value='d';$('tolerance').value='3';$('locked').checked=false;
+ selected=90;init();update();
+};
+document.querySelectorAll('[data-fov]').forEach(b=>b.onclick=()=>{
+ selected=+b.dataset.fov;
+ if(!$('locked').checked)init(false);
+ update();
+});
+document.addEventListener('input',update);
+document.addEventListener('change',e=>{
+ if(e.target.type==='number'){
+  const n=e.target;
+  n.value=Math.round(num(n.id)*2)/2;
+ }
+ update();
+});
+init();
+update();
+</script>
+</body></html>

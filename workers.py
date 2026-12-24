@@ -1,0 +1,176 @@
+"""Local-only worker IPC. Each child owns its decoder, inference runtime and zone."""
+from pathlib import Path
+from queue import Queue,Empty
+import threading
+from types import SimpleNamespace
+from quality import Rate
+import time
+from urllib.parse import urlsplit
+
+
+def check_source(source):
+    if type(source) is int and 0 <= source <= 99:
+        return
+    if isinstance(source,str):
+        url = urlsplit(source)
+        if url.scheme in ('rtsp','http','https') and url.hostname and not url.username and not url.password:
+            return
+        if Path(source).suffix.lower() in ('.avi','.mp4','.mov','.mpg') and Path(source).is_file():
+            return
+    raise ValueError('Use a local camera index, direct stream without credentials, or existing video file.')
+
+
+def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd=False, overlap=False, tracker="classic", calibration=None, verify_passages=False, spots=None, native=False, settings=None):
+    from passage import confirmations
+    import app
+    import detector
+    from monitor import jpeg
+    from counter import encode_zone, decode_zone, Polygon
+    cap = reader = panel = None
+    stop=threading.Event()
+    rate=Rate()
+    settings=settings or dict(capture='auto',analysis='standard')
+    result = 'Stopped'
+    try:
+        app.require_display(native)
+        from floor import Floor
+        floor=Floor(calibration) if calibration is not None else None
+        import cv2 as cv
+        detect = detector.load()
+        file_input = isinstance(source,str) and urlsplit(source).scheme not in ('rtsp','http','https')
+        if file_input:
+            cap = cv.VideoCapture(source,cv.CAP_FFMPEG)
+            if not cap.isOpened():
+                raise RuntimeError('Cannot open input')
+        else:
+            # Decode live sources continuously. Never build a queue of old 4K
+            # frames during expensive passes. Preserve acquisition timestamps.
+            frames=Queue(1)
+            args=SimpleNamespace(camera=source,stream=source if isinstance(source,str) else None,
+                                 capture=settings['capture'],device_key=settings.get('device_key'))
+            reader=threading.Thread(target=app.capture,args=(cv,args,frames,stop),daemon=True)
+            reader.start()
+        interval = 1/max(1,min(60,cap.get(cv.CAP_PROP_FPS) or 25)) if file_input else 0
+        panel = previous = None
+        totals = [0,0]
+        last = next_frame = sent = 0
+        title = 'People Counter - '+name
+        app.TITLE = title
+        last_spots = None
+        preview_at = 0
+        marks_sent = None
+        while True:
+            if pipe.poll(max(0, next_frame-time.monotonic())):
+                command = pipe.recv()
+                if command=='stop':
+                    break
+                if command[0]=='arrange' and edit and not native:
+                    try:
+                        cv.resizeWindow(title,610,round((app.HEADER+panel.height)*610/app.W))
+                        cv.moveWindow(title,10+630*command[1],50)
+                    except cv.error:
+                        # Some window managers require the operator to position windows.
+                        pass
+                elif panel is not None:
+                    panel.command(command)
+                continue
+            if file_input:
+                ok, frame = cap.read()
+                now = time.monotonic()
+            else:
+                try:
+                    item=frames.get(timeout=.03)
+                except Empty:
+                    if edit and not native and panel and app.quit_requested(cv,panel):
+                        break
+                    continue
+                ok=item is not None
+                if ok:
+                    now,frame=item
+            if not ok:
+                result = 'Finished' if file_input and panel else 'Failed: input lost'
+                break
+            next_frame = now+interval
+            h,w = frame.shape[:2]
+            scale = min(app.W/w,app.H/h)
+            dims = (round(w*scale),round(h*scale))
+            view = cv.resize(frame,dims)
+            if panel is None:
+                zone = decode_zone(boundary,*dims) if boundary and not floor else None
+                panel = app.Panel(cv,*dims,zone,booth,crowd,tracker,floor,spots)
+                if edit and not native:
+                    app.preview_window(cv,title)
+                    cv.setMouseCallback(title,panel.mouse)
+                if edit and not floor:
+                    pipe.send(('size',dims))
+            if dims != (panel.width,panel.height):
+                raise ValueError('Input size changed')
+            if now-last>1:
+                panel.counter.tracks.clear()
+                for _,other in panel.spots.items.values():
+                    other.tracks.clear()
+                for _,other in panel.shared:
+                    other.tracks.clear()
+            last = now
+            active=overlap and (isinstance(panel.counter.zone,Polygon) or bool(panel.spots.items) or bool(panel.shared))
+            boxes,weak=detector.analyse(detect,frame,view,settings['analysis'],region,active,tracker)
+            stats=rate.observe(frame)
+            if stats:
+                pipe.send(('quality',stats))
+            rendered = panel.draw(view,boxes,name,weak,embedded=native)
+            if panel.marking:
+                marks=(panel.marking,panel.marks.copy())
+                if marks!=marks_sent:
+                    pipe.send(('marks',*marks))
+                    marks_sent=marks
+            if panel.projection:
+                gen,secondary,_=panel.projection
+                batch=[]
+                for _,c in panel.shared:
+                    events=[(inside,x/dims[0],y/dims[1]) for inside,x,y in c.events]
+                    batch.append((events,confirmations(c,now) if secondary else ()))
+                pipe.send(('projected',gen,now,batch))
+            counter = panel.counter
+            changed = previous is not counter
+            previous = counter
+            events = [(inside,x/dims[0],y/dims[1]) for inside,x,y in counter.events]
+            for inside,_,_ in events:
+                totals[0 if inside else 1] += 1
+            proof = confirmations(counter,now) if verify_passages else ()
+            if proof or events or changed or now-sent>=1:
+                pipe.send(('frame',now,tuple(totals),encode_zone(counter.zone,*dims),events,proof))
+                sent = now
+            if not floor and (edit or spots):
+                drawing=panel.drawing
+                current=(panel.spots.snapshot(),drawing)
+                if last_spots!=current:
+                    pipe.send(('spots',*current))
+                    last_spots=current
+            if edit and native:
+                if now>=preview_at:
+                    pipe.send(('preview',jpeg(cv,view,panel),panel.spots.badges(totals)))
+                    preview_at=now+.085
+            elif edit:
+                panel.spots.annotate(rendered[app.HEADER:,:panel.width],totals)
+                cv.imshow(title,rendered)
+                if app.quit_requested(cv,panel):
+                    break
+    except Exception as exc:
+        if isinstance(exc,ValueError) and str(exc).startswith(('Saved area resolution changed','Recalibrate after changing')):
+            result='Failed: saved layout has a different aspect ratio. Restore the previous resolution.'
+        else:
+            result = 'Failed: '+type(exc).__name__
+    finally:
+        stop.set()
+        if reader is not None:
+            reader.join(timeout=1)
+        if cap is not None:
+            cap.release()
+        if edit and not native and panel is not None:
+            import cv2
+            cv2.destroyAllWindows()
+        try:
+            pipe.send(('end',result))
+        except (EOFError,BrokenPipeError):
+            pass
+        pipe.close()

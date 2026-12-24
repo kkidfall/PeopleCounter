@@ -1,0 +1,4 @@
+# The reference data hashes cover the exact original LF bytes.
+*-align.csv text eol=lf
+visual.csv text eol=lf
+windows.json text eol=lf

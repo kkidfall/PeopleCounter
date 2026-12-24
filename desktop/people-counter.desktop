@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=People Counter
+Comment=Count entries and exits on this computer
+Exec=/opt/people-counter/PeopleCounter
+Icon=/opt/people-counter/counter.png
+Terminal=false
+Categories=Utility;
+StartupNotify=false

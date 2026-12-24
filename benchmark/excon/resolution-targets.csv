@@ -1,0 +1,7 @@
+width,mode,h240,h160,h96,h64,matched,extra,milliseconds
+1920,standard,0,1,0,0,1,1,19
+1920,detail,2,2,3,0,7,2,42
+1920,native,3,2,3,2,10,2,163
+3840,standard,0,1,0,0,1,1,15
+3840,detail,2,2,3,0,7,1,38
+3840,native,3,2,3,3,11,1,547

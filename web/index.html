@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>People Counter</title><link rel="stylesheet" href="/panel.css"><script defer src="/panel.js"></script></head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol viewBox="0 0 24 24" id="vid"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-3v10l-6-3"/></symbol>
+<symbol viewBox="0 0 24 24" id="sync"><path d="M4 11a8 8 0 0 1 14-5l2 3M20 4v5h-5M20 13a8 8 0 0 1-14 5l-2-3M4 20v-5h5"/></symbol>
+<symbol viewBox="0 0 24 24" id="go"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-1l13 8q1 1 0 2L8 21q-2 1-2-1Z"/></symbol>
+<symbol viewBox="0 0 24 24" id="brandMark"><path d="M4 7h16l-4-4m4 14H4l4 4"/></symbol>
+<symbol viewBox="0 0 24 24" id="settings"><path d="M3 7h6m4 0h8M3 17h12m4 0h2"/><circle cx="11" cy="7" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+<symbol viewBox="0 0 24 24" id="downloadIcon"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+</svg>
+<header><div class="bar">
+<strong><span class="brand"><svg><use href="#brandMark"/></svg></span>People Counter</strong>
+<span id="buildTag" hidden></span><span id="connection">Connecting…</span>
+<nav id="desktop" hidden><button id="switch" hidden>Booth cameras</button><button id="updates" hidden><svg><use href="#downloadIcon"/></svg><span id="updateCaption">Updates</span></button><button id="quit">Quit app</button></nav>
+</div></header>
+<main>
+<dialog id="upgrade" aria-labelledby="updateTitle">
+<div class="row"><h2 id="updateTitle">App updates</h2><button id="closeUpdate">Close</button></div>
+<p id="currentVersion"></p>
+<section id="releasePanel" hidden>
+<div id="releaseCard" role="status" aria-live="polite">
+  <strong id="releaseHeading">Automatic updates are off</strong>
+  <span id="releaseDetail"></span>
+  <progress id="releaseProgress" hidden max="100"></progress>
+  <button id="installRelease" hidden class="action">Install and restart</button>
+</div>
+<div id="sourceForm">
+  <label>Private GitHub repository<input type="text" id="releaseRepo" value="kkidfall/PeopleCounter" maxlength="140" autocomplete="off" spellcheck="false" placeholder="owner/repository"></label>
+  <details id="releaseHelp"><summary>How to authorize GitHub</summary>
+  <p class="note">Use a fine-grained GitHub token limited to this private repository, with read-only Contents access. Keep it in <span id="credentialStore"></span>. Use the account name <strong>GitHub</strong> and this exact credential name.</p>
+  <code id="credentialName"></code>
+  <p class="note">Keep tokens out of this form and chat. The repository must publish locked, stable releases with an installer for this computer.</p></details>
+  <button class="action" id="connectRelease">Connect and check</button>
+</div>
+<div id="sourceInfo" hidden>
+  <strong id="sourceName"></strong><span id="lastChecked" class="note"></span>
+  <div class="controls"><button id="checkRelease"><svg><use href="#sync"/></svg>Check now</button><button id="disconnectRelease">Disconnect</button></div>
+</div>
+<p class="note">Once connected, the app checks GitHub on launch and every six hours. New releases download automatically. You choose when to restart. Video and counts stay on this computer.</p>
+</section>
+<details id="manualRelease"><summary>Install from a local file</summary>
+<p>Choose a newer <span id="updateType">Windows installer</span>. Stop all feeds and disable schedules before installing.</p>
+<label>Trusted SHA-256 checksum<input id="hash" placeholder="Paste 64 characters from a trusted source" maxlength="64" spellcheck="false" autocomplete="off"></label>
+<p class="note">These private builds are unsigned. Verify the checksum independently before installing.</p>
+<button id="chooseUpdate" class="action">Choose update file</button></details>
+<p role="status" id="updateStatus"></p></dialog>
+<section class="pageTitle"><div><h1 id="heading">Monitor</h1><p id="boothHelp" hidden>Select one or more connected cameras to monitor together.</p></div>
+<div id="batch" hidden><button id="quickAlign" hidden aria-controls="alignTool">Align cameras</button><button id="refreshDevices"><svg><use href="#sync"/></svg>Refresh</button>
+<button id="stopGroup" hidden>Stop all</button>
+<button id="startGroup" class="action" disabled><svg><use href="#go"/></svg><span>Start selected</span></button></div></section>
+<div aria-label="Live previews" id="screens" hidden></div>
+<div id="nativeEditors" hidden></div>
+<div id="standby" hidden><div><svg><use href="#vid"/></svg><h2 id="idleTitle">Camera preview</h2><p id="idleText">Start a camera to see the live view here.</p></div></div>
+<section id="picker" hidden><div class="row"><h2>Connected cameras <span id="deviceCount"></span></h2>
+<button id="pickAll">Select all</button></div><div id="deviceList"></div><p id="deviceNotice" role="status"></p>
+<details id="cameraCheck" hidden><summary>Camera diagnostics</summary>
+<div id="cameraSummary"></div><p id="cameraTrouble"></p>
+<p>If a camera is missing, reconnect it directly, close other camera apps and choose Refresh. Check Windows camera privacy settings for desktop apps and Device Manager.</p>
+</details></section>
+<section id="fleet" hidden><div class="row"><h2>Saved profiles</h2><span id="badge"></span></div>
+<div id="cards"></div>
+<div id="openingTotals" hidden><div class="row"><h2>Opening lines today</h2><strong id="openingNumbers"></strong></div>
+<div id="lineStatus"></div><small>Use one line per physical entrance. Includes earlier sessions today. Overlapping lines can count twice.</small></div></section>
+<section id="single" class="controls">
+<label id="chooseLocation">Location on this computer<select id="locations"></select></label>
+<details><summary id="newLocation">Add location</summary>
+<form id="add"><label>Name<input id="name" required maxlength="60" placeholder="Front entrance"></label>
+<label id="byName" hidden>Connected camera<select id="choice"></select></label>
+<label id="byIndex">Camera index<input id="camera" type="number" min="0" max="99" value="0" required></label>
+<button>Save</button></form></details></section>
+<p role="alert" id="error"></p>
+<p role="alert" id="failure" hidden></p>
+<article id="session">
+<figure id="sample" hidden>
+<canvas id="scene" width="960" height="540" role="img" aria-label="Two simulated people crossing the highlighted booth area in opposite directions"></canvas>
+<figcaption><span id="sampleLabel">Sample preview</span><span>Camera off</span></figcaption>
+</figure>
+<div class="readout">
+<div class="row"><h2 id="title">Current session</h2><span id="status">—</span></div>
+<div class="stats"><div><span class="inMark">↘</span>Entering<b id="entered">—</b></div><div><span class="outMark">↗</span>Leaving<b id="departed">—</b></div></div>
+<div class="row"><span id="source"></span><button id="toggle" disabled>Start</button></div>
+</div>
+</article>
+<nav id="tools" aria-label="Camera tools">
+<button id="renameButton" hidden>Rename camera</button>
+<button id="qualityButton" aria-controls="qualityTool" hidden>Camera quality</button>
+<button id="alignButton" aria-controls="alignTool" hidden>Align cameras</button>
+<button id="hoursButton" aria-controls="hoursTool" hidden>Schedule</button>
+<button id="reportButton" aria-controls="reportTool">Export counts</button>
+<span id="scheduleBadge"></span>
+</nav>
+<div id="qualityReadout" role="status" hidden></div>
+<div id="toolbox">
+<section id="renameTool" hidden><h2 id="renameHeading">Rename camera</h2>
+<form id="renameForm"><label>Profile name<input id="profileName" required maxlength="50" placeholder="Front corner"></label>
+<button class="go">Save name</button><button id="cancelRename" type="button">Cancel</button></form>
+<p>Choose a unique name for this location. The profile keeps its spots, reports and session history.</p></section>
+<section id="qualityTool" hidden>
+<div class="row"><h2 id="qualityTitle">Camera quality</h2><span id="qualityStatus"></span></div>
+<form id="qualityForm">
+<label id="resolutionField">Request from camera
+<select id="captureSize"><option value="auto">Device default</option><option value="1080p">Full HD · 1920 × 1080</option><option value="4k">4K UHD · 3840 × 2160</option></select></label>
+<label>Detection detail
+<select id="analysisMode"><option value="standard">Standard · fastest</option><option value="detail">Enhanced · distant people</option><option value="native">Full pixel scan · slowest</option></select></label>
+<button class="go" id="applyQuality">Save quality</button>
+</form>
+<p id="qualityTip"></p>
+<p id="qualityInfo"></p>
+<p>Check the delivered resolution and processing rate after starting. A new camera mode may change framing. Check all outlines and realign cameras if needed. Preview and drawing coordinates stay at up to 960 × 540.</p>
+</section>
+<section id="alignTool" hidden>
+<div class="row"><h2>Camera alignment</h2><span id="step"></span></div>
+<p id="alignWarning" role="status"></p>
+<div id="choosePair">
+<p>Choose two fixed cameras that see the same floor rectangle. Use the clearest view as primary.</p>
+<label class="cornerAssist"><input type="checkbox" id="cornerAssist"> Snap clicks to nearby corners</label>
+<small>Optional. Refines a click by up to 9 preview pixels. Check each mark and undo any that move to the wrong edge.</small>
+<form id="beginPair"><label>Primary camera<select id="viewA"></select></label><label>Second camera<select id="viewB"></select></label>
+<button class="go">Mark floor corners</button></form>
+<small id="readyPair"></small></div>
+<div id="markPair" hidden>
+<p>Click the same four floor corners in <strong>each preview</strong>. Start at A, follow the width to B, then turn to C and finish at D. Use a rectangle on the floor. A may appear on opposite sides of the two images.</p>
+<div class="row"><div class="corners" aria-label="Top down corner order, A B across the top and D C across the bottom"><span>A</span><span>B</span><span>D</span><span>C</span></div>
+<div id="progress"><div><span id="countA"></span><button id="backA">Undo</button></div>
+<div><span id="countB"></span><button id="backB">Undo</button></div></div></div>
+<form id="dimensions"><label>A to B · width in cm<input id="width" type="number" min="50" max="10000" required placeholder="300"></label>
+<label>B to C · depth in cm<input id="depth" type="number" min="50" max="10000" required placeholder="300"></label>
+<button type="button" id="cancelPair">Cancel</button><button id="applyPair" class="go">Save alignment</button></form>
+</div>
+<div id="planPair" hidden>
+<div class="row"><p id="planInfo"></p><button id="unlink">Unlink cameras</button></div>
+<p>Click three or more corners on the floor plan to draw a shared spot. Both views use the same outline. Verify the projection on both previews.</p>
+<div class="planGrid"><div class="map"><svg id="floorPlan" role="img" aria-label="Shared booth floor plan"></svg>
+<div class="row"><span id="cornerCount"></span><button id="undoPlan">Undo corner</button><button id="resetPlan">Clear drawing</button></div></div>
+<div><div id="planList"></div>
+<form id="areaForm"><label>Shared spot name<input id="areaName" required maxlength="32" placeholder="Product table"></label><button id="savePlan" class="go">Add to both views</button></form></div></div>
+<p>Changing this plan saves the current shared totals and starts a new shared session. Individual camera totals continue separately. Unlink and realign if either camera moves.</p>
+</div></section>
+<section id="hoursTool" hidden>
+<div class="row"><h2 id="hoursTitle">Weekly schedule</h2><span id="localClock"></span></div>
+<p id="hoursStatus"></p>
+<form id="hoursForm">
+<fieldset id="hoursEditor"><div class="row">
+<label>First date · optional<input type="date" id="firstDay"></label>
+<label>Last start date · optional<input type="date" id="lastDay"></label>
+<button id="copyHours" type="button">Copy first checked day’s hours</button></div>
+<div class="weekHead"><span>Run on</span><span>Start</span><span>End</span></div>
+<div id="week"></div></fieldset>
+<div class="row"><button id="storeHours">Save hours</button>
+<button type="button" id="armHours" class="go">Enable schedule</button></div>
+</form>
+<p>Times follow this computer’s clock. An earlier end time runs into the next day. Keep the app open and the computer awake. Enable each camera after launching. Stopping a session skips the rest of that shift.</p>
+</section>
+<section id="reportTool" hidden>
+<div class="row"><h2>Export counts</h2><span>Local export</span></div>
+<p>Counts save automatically. Export a snapshot for a spreadsheet or copy it to share yourself. Includes names and times. No video, floor coordinates or person tracks.</p>
+<form id="reportForm">
+<label>Include<select id="scope"><option value="one">Selected location</option><option value="all">All in this mode</option></select></label>
+<label>Group by<select id="granularity"><option value="0">Session</option><option value="15">15 minutes</option><option value="60">Hour</option><option value="1440">Day</option></select></label>
+<label>Format<select id="fileType"><option value="csv">CSV · spreadsheet</option><option value="json">JSON</option></select></label>
+<label>From · optional<input type="date" id="rangeStart"></label><label>Through · optional<input type="date" id="rangeEnd"></label>
+<button class="go">Prepare report</button>
+</form>
+<p>Session reports use the start date and include shared estimates. Interval reports include recorded crossings for cameras, spots and shared floor plans. Overlapping spots and shared estimates must be read separately.</p>
+<div id="prepared" hidden><div class="row"><span id="rowCount"></span><nav><button id="download">Save file</button> <button id="clipboard">Copy report</button></nav></div>
+<textarea readonly id="reportText" aria-label="Report preview" rows="5"></textarea></div>
+<p id="reportStatus" role="status"></p>
+</section>
+<p role="alert" id="toolError"></p>
+</div>
+<section id="spots" hidden>
+<div class="row"><h2>Monitoring spots</h2><small>Each spot counts crossings independently.</small></div>
+<div id="spotList"></div>
+<div id="spotControl" hidden>
+<form id="spotForm">
+<label>New spot name<input id="spotName" maxlength="32" required placeholder="Demo table"></label>
+<button type="submit">Add spot</button>
+<button type="submit" id="opening">Opening line</button>
+<button type="button" id="primary">Edit primary</button>
+<button type="button" id="clear">Clear follow</button>
+</form>
+<div id="drawing" hidden><strong id="draft"></strong>
+<button id="undo">Undo corner</button> <button id="cancel">Cancel</button> <button id="save">Save spot</button></div>
+<p id="instructions"></p>
+</div>
+<details id="spotRecords" hidden><summary>Spot history</summary>
+<div class="scroll"><table><thead><tr><th>First monitored</th><th>Session</th><th>Spot</th><th>Entering</th><th>Leaving</th></tr></thead><tbody id="spotRows"></tbody></table></div>
+</details>
+</section>
+<div class="row"><p id="hint"></p><button id="link" hidden>Disconnect</button></div>
+<section id="agreement" hidden aria-label="Shared booth estimates"></section>
+<section id="trend">
+<div class="row"><h2>Foot traffic</h2>
+<nav><select id="chartSpot" aria-label="Graph area" hidden><option value="0">Primary area</option></select>
+<button id="earlier" aria-label="Earlier period">‹</button>
+<select id="period" aria-label="Time interval"><option value="15">15 minutes</option><option value="60" selected>Hourly</option><option value="1440">Daily</option></select>
+<button id="later" aria-label="Later period" disabled>›</button></nav></div>
+<div class="row"><small id="dates"></small><div id="legend"><span id="legendIn"></span><span id="legendOut"></span></div></div>
+<svg id="graph" viewBox="0 0 840 164" role="img" aria-label="Entering and leaving by time interval"></svg>
+<small>Recorded crossings only. Empty intervals may include downtime. The latest interval is incomplete.</small>
+<details><summary>View interval counts</summary><table><thead><tr><th>Interval beginning</th><th>Entering</th><th>Leaving</th></tr></thead><tbody id="intervals"></tbody></table></details>
+</section>
+<section id="routes" hidden></section>
+<section class="row" id="historyHead"><h2>Session history</h2><nav><button id="prev" disabled>Newer</button> <button id="next" disabled>Older</button></nav></section>
+<div class="scroll"><table><thead><tr><th>Started</th><th>Ended</th><th>Entering</th><th>Leaving</th><th>Result</th></tr></thead><tbody id="history"></tbody></table></div>
+<p id="empty">No sessions recorded here yet.</p>
+<footer>Local times · Totals include all crossings since Start, even after redrawing the area or pressing R. The live picture stays in the desktop window. Closing this tab does not stop counting.</footer>
+</main></body></html>
