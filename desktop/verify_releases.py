@@ -16,8 +16,7 @@ from build_installers import VERSION, WIN_SETUP, DIST
 def check(platform, file):
     digest=Path(str(file)+'.sha256').read_text().split()[0]
     size=file.stat().st_size
-    last=VERSION.split('.')
-    last[-1]=str(int(last[-1])-1)
+    last='0.6.9'.split('.')
     class Client:
         calls=0
         def metadata(self,path):

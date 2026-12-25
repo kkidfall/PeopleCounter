@@ -36,7 +36,12 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
         from floor import Floor
         floor=Floor(calibration) if calibration is not None else None
         import cv2 as cv
-        detect = detector.load()
+        from health import Processing,foot_samples,detection_region
+        processing=Processing(settings)
+        detect = detector.load(settings.get('processor','CPU'))
+        foot_at=0
+        extractor=enrollment=None
+        review_at=offset=0
         file_input = isinstance(source,str) and urlsplit(source).scheme not in ('rtsp','http','https')
         if file_input:
             cap = cv.VideoCapture(source,cv.CAP_FFMPEG)
@@ -65,7 +70,12 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                 command = pipe.recv()
                 if command=='stop':
                     break
-                if command[0]=='arrange' and edit and not native:
+                if command[0]=='cancel-enroll':
+                    enrollment=None
+                elif command[0]=='enroll':
+                    if native and type(source)==int:
+                        enrollment=command[1]
+                elif command[0]=='arrange' and edit and not native:
                     try:
                         cv.resizeWindow(title,610,round((app.HEADER+panel.height)*610/app.W))
                         cv.moveWindow(title,10+630*command[1],50)
@@ -94,6 +104,7 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                 result = 'Finished' if file_input and panel else 'Failed: input lost'
                 break
             next_frame = now+interval
+            frame=processing.correct(frame)
             h,w = frame.shape[:2]
             scale = min(app.W/w,app.H/h)
             dims = (round(w*scale),round(h*scale))
@@ -101,6 +112,8 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
             if panel is None:
                 zone = decode_zone(boundary,*dims) if boundary and not floor else None
                 panel = app.Panel(cv,*dims,zone,booth,crowd,tracker,floor,spots)
+                region=detection_region(dims,settings,region)
+                panel.focus=region
                 if edit and not native:
                     app.preview_window(cv,title)
                     cv.setMouseCallback(title,panel.mouse)
@@ -118,7 +131,42 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                     other.tracks.clear()
             last = now
             active=overlap and (isinstance(panel.counter.zone,Polygon) or bool(panel.spots.items) or bool(panel.shared) or bool(panel.mirrors))
-            boxes,weak=detector.analyse(detect,frame,view,settings['analysis'],region,active,tracker)
+            boxes,weak=detector.analyse(detect,frame,view,processing.level,region,active,tracker)
+            if edit:
+                processing.movement(now,view,boxes)
+            if enrollment and now>=enrollment[1]:
+                token,requested=enrollment
+                enrollment=None
+                feature=None
+                if panel.venue and panel.venue['enabled'] and not processing.moved and now-requested<4:
+                    from staff_review import Extractor
+                    extractor=extractor or Extractor()
+                    feature=extractor.extract(frame,enroll=True)
+                try:
+                    pipe.send(('enrolled',token,now,feature))
+                finally:
+                    if feature is not None:
+                        feature.fill(0)
+                    del feature
+            if panel.venue and panel.venue['enabled'] and not processing.moved and now>=foot_at:
+                samples=foot_samples(view,boxes,panel.venue['marker'])
+                epoch=panel.venue.get('compare')
+                if (epoch is not None and native and type(source)==int and review_at<=now<panel.venue['review_until']
+                        and time.time()<panel.venue.get('wall_end',float('inf'))):
+                    from staff_review import Extractor
+                    extractor=extractor or Extractor()
+                    queries=[]
+                    try:
+                        queries.extend(extractor.queries(frame,dims,boxes,offset))
+                        pipe.send(('feet',panel.venue['revision'],now,samples,epoch,queries))
+                    finally:
+                        for _,feature in queries:
+                            feature.fill(0)
+                    offset+=6
+                    review_at=now+.28
+                else:
+                    pipe.send(('feet',panel.venue['revision'],now,samples))
+                foot_at=now+.08
             if panel.automatic:
                 from auto_align import features,stable
                 if panel.motion:
@@ -144,6 +192,9 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                 panel.probe=None
             stats=rate.observe(frame)
             if stats:
+                stats.update(processor=detect.processor,available=detect.available,level=processing.level,
+                             moved=processing.moved,obstructed=processing.obstructed,background=bool(processing.reference))
+                processing.tune(stats['fps'])
                 pipe.send(('quality',stats))
             rendered = panel.draw(view,boxes,name,weak,embedded=native)
             if panel.marking and not panel.automatic:
@@ -153,8 +204,8 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                     marks_sent=marks
             if panel.booth_total:
                 from booth import boundary_events
-                key,source=panel.booth_total
-                observed=boundary_events(panel,source)
+                key,boundary_source=panel.booth_total
+                observed=boundary_events(panel,boundary_source)
                 if observed:
                     pipe.send(('booth-events',key,now,observed))
             for gen,(secondary,areas,_) in panel.projections.items():
@@ -194,6 +245,8 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
             result='Failed: saved layout has a different aspect ratio. Restore the previous resolution.'
         else:
             result = 'Failed: '+type(exc).__name__
+            import faults
+            faults.record(f'camera worker {name}',exc)
     finally:
         stop.set()
         if reader is not None:

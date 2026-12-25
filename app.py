@@ -125,6 +125,8 @@ class Panel:
         self.marking = None
         self.projections = {}
         self.mirrors = {}
+        self.venue = None
+        self.focus = None
         self.mirrored_main = None
         self.primary_edited = False
         self.numbered = self.walking = self.landmarks = False
@@ -163,6 +165,9 @@ class Panel:
 
     def command(self, command):
         action,value = command
+        if action=='venue':
+            self.venue=value
+            return
         if action=='mirrors':
             previous=self.active_counter
             self.mirrors={m:self.mirrors.get(m) or configured_counter(m.zone,self.booth,self.crowd)
@@ -449,6 +454,18 @@ class Panel:
         else:
             cv.rectangle(view, (z.left, z.top), (z.right, z.bottom), MINT, 2)
         self.spots.draw(view,boxes,weak)
+        if self.focus and not self.marking:
+            x,y,r,b=self.focus
+            for a in range(x,r,16):
+                for row in (y,b-1):
+                    cv.line(view,(a,row),(min(a+8,r-1),row),GOLD,2,cv.LINE_AA)
+            for a in range(y,b,16):
+                for col in (x,r-1):
+                    cv.line(view,(col,a),(col,min(a+8,b-1)),GOLD,2,cv.LINE_AA)
+        if self.venue and not self.marking:
+            inks={'boundary':(255,185,40),'product':(227,135,218),'staff':(50,160,247)}
+            for kind,a,b in self.venue['edges']:
+                cv.line(view,a,b,inks[kind],3,cv.LINE_AA)
         if self.corners is not None and self.opening:
             for p in self.corners[:2]:
                 cv.circle(view,p,4,GOLD,-1)

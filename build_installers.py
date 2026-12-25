@@ -22,13 +22,13 @@ from desktop.fetch import DOWNLOADS, LOCK, verify
 from desktop.icon import icon
 
 HERE = ROOT/'desktop'
-VERSION = '0.6.9'
+VERSION = '0.9.14'
 WIN_SETUP = f'PeopleCounter-{VERSION}-win-x64.exe'
 ELECTRON = 'electron-v45.8.2-win32-x64.zip'
 ELECTRON_SHA = '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3'
 ELECTRON_FILES = ('main.cjs','preload.cjs','protocol.cjs','bundle.cjs')
 DIST = ROOT/'dist'/VERSION
-MODULES = ('quality alignment operating reports agreement app association calibrate counter dashboard detector devices fleet floor auto_align walk_align booth projection monitor '
+MODULES = ('quality alignment operating reports agreement app association calibrate counter dashboard detector devices fleet floor auto_align walk_align booth projection venue visits spatial rehearsal health staff_review show_staff daily event_report event_archive station_lab monitor faults '
            'passage station steady tracking trends windows_devices workers').split()
 OMIT = {'site-packages','__pycache__','ensurepip','venv','idlelib','turtledemo','tkinter','test'}
 
@@ -180,12 +180,13 @@ def stage(system, dest):
     for name in ('entry.py','port-busy.html'):
         copy(HERE/name, app/name)
     if system in ('mac','windows'):
-        copy(HERE/'github_updates.py',app/'github_updates.py')
+        for name in ('github_updates.py','housekeeping.py'):
+            copy(HERE/name,app/name)
         copy(ROOT/'GITHUB-UPDATES.md',dest/'GITHUB-UPDATES.md')
     policy = app/'policy'/('Intel Corporation' if system=='windows' else 'intel')
     policy.mkdir(parents=True)
     (policy/'openvino_telemetry').write_text('0\n')
-    for name in ('TRACKING.md','MULTI.md','SOURCES.md','feeds.example.json'):
+    for name in ('TRACKING.md','MULTI.md','SOURCES.md','STUDIO.md','feeds.example.json'):
         copy(ROOT/name,dest/name)
     if system=='mac':
         copy(HERE/'mac_update.py',app/'mac_update.py')
@@ -286,7 +287,7 @@ def mac(work):
                     '-o',str(contents/'MacOS/PeopleCounter')],check=True)
     info = dict(CFBundleDisplayName='People Counter',CFBundleName='People Counter',
                 CFBundleExecutable='PeopleCounter',CFBundleIdentifier='local.peoplecounter.desktop',
-                CFBundleVersion='15',CFBundleShortVersionString=VERSION,CFBundlePackageType='APPL',
+                CFBundleVersion='30',CFBundleShortVersionString=VERSION,CFBundlePackageType='APPL',
                 CFBundleIconFile='counter.icns',LSMinimumSystemVersion='14.0',
                 NSHighResolutionCapable=True,
                 NSAppTransportSecurity={'NSExceptionDomains': {

@@ -1,6 +1,8 @@
 # People Counter · Desktop test builds 0.6.9
 
-Each package includes Python, the five runtime dependencies, the Intel FP16 person detector and the local dashboard. Windows uses an Electron desktop window. Mac uses AppKit and WebKit. Both keep video in the app. Linux requires a desktop session and a default browser. Use the version in `dist/0.6.9`. Older folders contain previous builds. The original generic Windows setup file was moved to `dist/0.1.0`. These local test packages are unsigned for distribution. Keep them on trusted test computers. Find the current packages in [GitHub Releases](https://github.com/kkidfall/PeopleCounter/releases).
+**0.9.14** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.14. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+
+Each package includes Python, the five runtime dependencies, the Intel FP16 person detector and the local dashboard. Windows uses an Electron desktop window. Mac uses AppKit and WebKit. Both keep video in the app. Linux requires a desktop session and a default browser. Use `dist/0.9.14` for the local rehearsal or `dist/0.6.9` for the public build. See [Local builds](LOCAL-BUILDS.md) for retention. These local test packages are unsigned for distribution. Keep them on trusted test computers. Find the current packages in [GitHub Releases](https://github.com/kkidfall/PeopleCounter/releases).
 
 | System | File in dist | Installation |
 |---|---|---|
@@ -130,7 +132,7 @@ In file-based configurations, set `"analysis": "detail"` for Enhanced or `"analy
 
 ### Checking the geometry
 
-The wizard uses four-point perspective mapping and a 0.8 second comparison window. Measured plans use an 8 cm neutral band and a 75 cm matching radius. Relative plans use 6 and 55 units on an approximate preview grid. Those units have no known physical length. The cameras can have different angles. Four clicks cannot establish that the corresponding points were chosen correctly. Walk known paths in both directions to verify the setup before counting. The app compares preview dimensions but cannot detect movement, device index reassignment, zoom or lens distortion. Recalibrate after any viewpoint change. Latency, occlusion, slopes, crowds and incorrect scale can cause duplicates and misses. There is no facial comparison or persistent person ID.
+The wizard uses four-point perspective mapping and a 0.8 second comparison window. Measured plans use an 8 cm neutral band and a 75 cm matching radius. Relative plans use 6 and 55 units on an approximate preview grid. Those units have no known physical length. The cameras can have different angles. Four clicks cannot establish that the corresponding points were chosen correctly. Walk known paths in both directions to verify the setup before counting. The app compares preview dimensions but cannot detect movement, device index reassignment, zoom or lens distortion. Recalibrate after any viewpoint change. Latency, occlusion, slopes, crowds and incorrect scale can cause duplicates and misses. This pair alignment workflow uses no facial comparison or persistent person ID.
 
 ## Schedule a show
 

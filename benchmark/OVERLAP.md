@@ -1,3 +1,76 @@
+# Camera overlap and missed crossings · 0.9.5 to 0.9.6
+
+[Optional recovery in 0.9.7](RECOVERY.md) · [Review EXCON video](excon/floor-96-review.html) · [Before](map-pairs.csv) · [After](map-pairs-96.csv) · [Match retention](overlap-audit.csv) · [Combined and individual views](overlap-views.csv) · [Earlier single-camera study](#overlapping-walkers-at-a-booth)
+
+**The two real angles improved from 81.4% to 83.4% event F1.** The new replay kept all 193 earlier matches, recovered six and produced three fewer extra counts. A 95% result remains unverified. This study covers floor map crossings. The individual Live counters and separate Live booth total use other logic.
+
+## What changed in the counts
+
+The same visual estimates were scored at different sampling offsets. These are development samples I used to choose the rules. The offsets reuse people, timings and detector results. No independent human reviewer has confirmed these annotations. A match requires one crossing in the same direction and window within the stated time. The scorer maximizes the number matched in chronological order and then minimizes timing error. An extra can mean a duplicate, a timing disagreement, a detection error, a wrong direction or an incomplete annotation.
+
+| View setup | Matched | Missed | Extra | Recall | Precision | Event F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CAVIAR front | 145 | 89 | 0 | 62.0% | 100% | 76.5% |
+| CAVIAR corridor | 177 | 57 | 23 | 75.6% | 88.5% | 81.6% |
+| CAVIAR both | 193 → 199 | 41 → 35 | 47 → 44 | 82.5 → 85.0% | 80.4 → 81.9% | 81.4 → 83.4% |
+| EXCON one or three identical copies | 84 | 16 | 21 | 84% | 80% | 82.0% |
+| EXCON three delayed copies | 83 → 89 | 17 → 11 | 26 → 16 | 83 → 89% | 76.1 → 84.8% | 79.4 → 86.8% |
+| EXCON partial overlap and outages | 78 → 82 | 22 → 18 | 28 → 24 | 78 → 82% | 73.6 → 77.4% | 75.7 → 79.6% |
+
+At ±0.8 seconds, recall is matched crossings divided by visual marks and precision is matched crossings divided by app crossings. F1 is twice the number matched divided by the sum of marks and predictions. In the paired case 95% recall would require at least 223 of 234 marks, another 24. At 223 matches, 95% precision would allow at most 11 extras.
+
+**Does combining cameras still miss people?** Yes. In the paired recordings, 209 marks matched at least one individual camera. The combined map missed 19 of those, down from 25. Nine were matched by both cameras individually and still missed in the combined count. The combined map also found nine marks that neither matched alone. Compared with the single EXCON view, the delayed simulation gained seven and lost two. Partial overlap gained three and lost five. The last case still scores lower than the original view. A timing match cannot establish a person's identity.
+
+## Timing, direction and groups
+
+| Setup | Marked in / out | App in / out | Matched in / out | Extra in / out | F1 at ±0.4 s |
+| --- | --- | --- | --- | --- | --- |
+| CAVIAR both | 117 / 117 | 108 / 132 → 109 / 134 | 89 / 104 → 93 / 106 | 19 / 28 → 16 / 28 | 62.9 → 64.6% |
+| EXCON delayed | 44 / 56 | 47 / 62 → 45 / 60 | 34 / 49 → 38 / 51 | 13 / 13 → 7 / 9 | 38.3 → 46.8% |
+| EXCON partial | 44 / 56 | 46 / 60 → 46 / 60 | 32 / 46 → 34 / 48 | 14 / 14 → 12 / 12 | 39.8 → 44.7% |
+
+The in and out breakdown uses ±0.8 s. At ±0.4 s the combined replays retained all prior matches but many crossings fall outside that tighter window. Correct totals can hide offsetting errors. In the paired group test, 52 of 60 repeated visual marks matched before and 53 after. Groups mean at least three same-direction marks in 20 frames. This is group recall. A group-specific false positive rate cannot be inferred from membership of the reference marks alone.
+
+| Real recording | Matches | Misses | Extra |
+| --- | ---: | ---: | ---: |
+| OneStopMoveEnter1 | 62 → 63 | 16 → 15 | 17 → 14 |
+| ShopAssistant1 | 12 → 12 | 6 → 6 | 3 → 3 |
+| ShopAssistant2 | 12 → 14 | 6 → 4 | 3 → 4 |
+| ThreePastShop1 | 21 → 23 | 9 → 7 | 7 → 7 |
+| ThreePastShop2 | 29 → 30 | 1 → 0 | 3 → 3 |
+| TwoEnterShop1 | 12 → 12 | 0 → 0 | 3 → 3 |
+| TwoEnterShop2 | 33 → 33 | 3 → 3 | 9 → 8 |
+| TwoLeaveShop2 | 12 → 12 | 0 → 0 | 2 → 2 |
+
+The largest remaining EXCON error is at outdoor closing. The delayed simulation recorded 20 hits, 4 misses and 14 extras. The partial simulation recorded 16 hits, 8 misses and 13 extras. This scene and the nine paired misses shared by both individual trackers deserve separate review before expanding merge distances.
+
+## Changes and stress tests
+
+- A position seen only once loses its claim after 0.5 s, or 0.3 s when the new observation comes from multiple cameras. This leaves more established tracks available for a match. Original geometric ambiguity checks still apply to staff evidence.
+- A slow step up to 80 cm/s can use two measured positions beyond the line when the first is more than 2 cm across and the second clears the full 8 cm margin. It needs a common view, at least five samples and three recent observations. There is no detector threshold change, interpolated crossing or retrospective timestamp shift.
+- After a gap over 0.65 s, a disputed jump in an area visible to all contributing views can restart side confirmation. This requires single-view evidence at both ends, more than one current observation, displacement over 42 cm and insufficient motion support. Plausible straight walking behind furniture is preserved in the synthetic test. A real turn during a long blind interval may still be lost.
+- The refinements require distinct camera samples and four paired updates spanning at most 3/7 s. Tests before this guard lost two earlier matches at 6.25 updates/s and four at 5 updates/s despite better totals. The final guard reverts to the earlier association and crossing rules. Across all starting offsets, 6.25 Hz retained 245 of 312 with 47 extras and 5 Hz retained 282 of 390 with 58 extras, identical to 0.9.5. The tighter windows also retained all earlier matches.
+- A separate fix composes two linked camera transforms in the correct order. The preview could look aligned while floor positions were wrong. A WebKit rehearsal generated three entries and two visible exits across three simulated cameras, with an intentional missing exit against six taps. Before the fix the map invented a third exit. After the fix it showed 3 in and 2 out, correctly flagging the missed tap. The in-app previous tracker comparison uses the corrected geometry for both rows. The two-angle replay has no chain and cannot measure this fix.
+
+## Evidence and reproduction
+
+[CAVIAR source, license and offsets](PAIRS.md) · [Visual notes](README.md) · [Earlier map method](MAP-PAIRS.md) · [EXCON source and license](excon/README.md) · [EXCON visual marks](excon/visual.csv) · [Before](excon/floor-95.csv) · [After](excon/floor-96.csv)
+
+CAVIAR uses 5,744 aligned frame pairs in 15 windows across eight shopping corridor recordings. It repeats 78 estimates three times at 25 fps sampled every third frame. EXCON repeats 25 estimates, six uncertain, four times at 30 fps sampled every fourth frame. Its extra views simulate timing drift, shifts, cropped coverage and outages from a single recording. Neither dataset shows three independent angles at this booth.
+
+The offline replay reused existing public-footage detections with a 0.55 cutoff. No staff comparisons were made from this footage. The old event CSVs reproduced byte for byte. In the project environment with telemetry declined and external traffic blocked, run the following commands. The first two require the existing local detector caches. The last command without the slower option needs only the saved CSVs. Video playback needs the original local EXCON files.
+
+```sh
+python benchmark_map_pairs.py --replay
+python benchmark_floor.py --replay
+python benchmark_map_audit.py --views
+python benchmark_map_audit.py --slower
+```
+
+The [audit](../benchmark_map_audit.py) compares the same visual mark by clip, window, sampling offset, direction, frame and ordinal. The [paired tests](../tests/test_map_pairs.py) and [EXCON tests](../tests/test_excon.py) recompute the evidence from the CSVs. The [overlap rehearsal](../STUDIO.md#check-overlapping-cameras) uses ±1.25 s for human reaction time. Keep that result separate from video scoring. Before claiming 95%, repeat on independently tallied three-camera booth footage, including the two corners and Open C, with a separate test of false staff exclusions.
+
+---
+
 # Overlapping walkers at a booth
 
 The [public videos](README.md) are credited to the EC-funded [CAVIAR project, IST 2001 37540](https://groups.inf.ed.ac.uk/vision/DATASETS/CAVIAR/CAVIARDATA1/), CC BY-SA. This exercise reuses previously inspected footage and assistant visual annotations. No independent human review or new unseen sample was available. The camera looks across a Lisbon mall. Counts apply to a virtual floor polygon in that image. Sustained dense trade show traffic remains untested.

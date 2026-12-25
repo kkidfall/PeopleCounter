@@ -56,7 +56,7 @@ function decoder(ready, show, reply) {
 
 const READ=/^\/(?:devices|state(?:\?[a-z0-9=&-]{1,1024})?)$/;
 const WRITE=new Set(['/start','/stop','/start-selected','/profile-name','/quality','/alignment',
-  '/report','/edit','/schedule','/link','/locations','/quit']);
+  '/report','/venue','/edit','/schedule','/link','/locations','/quit']);
 function channel(child,ready,show){
   let sequence=0;
   const calls=new Map();
@@ -118,4 +118,9 @@ async function verify(file,expected){
   }
   if(header!=='4d5a'||hash.digest('hex')!==expected.toLowerCase())throw Error('Installer check failed. No update was run.');
 }
-module.exports={decoder,channel,gesture,newer,verify};
+// One retry per explicit launch. Never relaunch on a deliberate stop,
+// a failed cold start, an installation error or a busy database.
+function recoverable({posted,closing,updating,code,retried}){
+  return posted&&!closing&&!updating&&!retried&&![0,48,49].includes(code);
+}
+module.exports={decoder,channel,gesture,newer,verify,recoverable};

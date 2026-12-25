@@ -151,6 +151,7 @@ class Alignment:
             self.activate()
             self.f.projections.refresh()
             self.f.booth.attach(i)
+            self.f.venue.attach()
         elif kind in ('marks','features','probe','step'):
             token,item=values
             if not self.draft or token!=self.revision or i not in self.draft['ids']:
@@ -275,6 +276,8 @@ class Alignment:
             if msg.get('revision')!=self.revision:
                 raise ValueError('The layout changed. Check the current plan and try again.')
             action=msg.get('action')
+            if self.f.venue.mark or self.f.venue.enabled and action in ('begin','reuse','unlink'):
+                raise ValueError('Finish the floor marks or pause map counting before changing links.')
             if action=='project-boundary' and not self.draft:
                 self.f.projections.toggle(msg)
                 self.revision=str(time.monotonic_ns())
@@ -443,6 +446,7 @@ class Alignment:
         self.warning=''
         self.activate()
         self.f.projections.refresh()
+        self.f.venue.refresh()
 
     def activate(self):
         for link in self.links.values():

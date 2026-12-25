@@ -4,6 +4,12 @@
 
 Only this computer is implemented. The default single-input mode owns one capture. Concurrent mode uses a separate child process per feed. The demo simulates multiple computers in memory. See [the local implementation](MULTI.md). Profiles label local cameras. The loopback dashboard reads session summaries and controls local capture. It never serves pixels, camera URLs, files or arbitrary commands. Do not proxy, tunnel or expose it. Local processes under other accounts can impersonate a browser. Use a trusted single-user machine. SQLite contains location labels, boundaries, timestamps and counts in plaintext under the user's file permissions. There is no automatic retention cutoff.
 
+## Station rehearsal in the 0.9.9 preview
+
+Open **Stations** in the event workspace. The laptop’s card reads the selected event. Snapshot files are local, unencrypted, unverified summaries. They can contain event and device names. Up to twelve imported cards stay in page memory. A snapshot has no command route. The simulation creates two in-memory stations on the same computer. One real second advances one simulated minute. It retains up to 96 interval bars per simulated station. A disconnection freezes the displayed state while simulated counting can continue. Reconnecting refreshes the totals. Commands carry an expected revision and fail on stale or offline state. This tests display and local state changes only.
+
+There are no remote peers, phone sessions, external notifications, new network listeners or authentication in the simulation. The separate service below remains design work. Keep preview disabled and the local dashboard bound to loopback. Treat alerts as local display warnings only.
+
 ## Proposed separate control service
 
 1. Keep capture and inference at each station. Add an outbound-only agent connecting over verified TLS to a separately operated control service. Never forward the local HTTP port. Bind each future station identity to an organization, location and device using mutually authenticated TLS with rotation and revocation. Use the OS credential store. No identity, server or credentials exist in this project.

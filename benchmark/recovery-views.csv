@@ -1,0 +1,13 @@
+version,case,reference,other_hits,combined_hits,other_only,combined_only
+96,both,front,145,199,16,70
+96,both,corridor,177,199,12,34
+96,both,either,209,199,19,9
+96,both,both individually,113,199,9,95
+97,both,front,145,204,11,70
+97,both,corridor,177,204,7,34
+97,both,either,209,204,14,9
+97,both,both individually,113,204,4,95
+96,staggered,original,84,89,2,7
+96,partial,original,84,82,5,3
+97,staggered,original,84,90,1,7
+97,partial,original,84,82,5,3

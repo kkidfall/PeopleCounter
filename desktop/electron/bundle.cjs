@@ -10,6 +10,7 @@ const files=new Map([
   [home,['web/index.html','text/html']],
   [pages[1],['web/index.html','text/html']],
   [home+'panel.css',['web/panel.css','text/css']],
+  [home+'studio.js',['web/studio.js','text/javascript']],
   [home+'panel.js',['web/panel.js','text/javascript']]
 ]);
 
@@ -20,7 +21,7 @@ function loadBundle(root,version){
   const assets=new Map();
   if(config.version!==version||config.desktopProtocol!==2)throw Error('Mismatched shell version');
   for(const name of ['entry.py','github_updates.py','app.py','dashboard.py','monitor.py','workers.py','devices.py','windows_devices.py','fleet.py',
-                     'alignment.py','auto_align.py','walk_align.py','booth.py','projection.py','web/index.html','web/panel.css','web/panel.js']){
+                     'alignment.py','auto_align.py','walk_align.py','booth.py','projection.py','visits.py','spatial.py','housekeeping.py','venue.py','health.py','staff_review.py','show_staff.py','daily.py','event_report.py','event_archive.py','station_lab.py','web/studio.js','web/index.html','web/panel.css','web/panel.js']){
     const bytes=fs.readFileSync(path.join(root,'app',name));
     if(createHash('sha256').update(bytes).digest('hex')!==config.payload[name])throw Error('Mixed package files');
     if(name.startsWith('web/'))assets.set(name,bytes);

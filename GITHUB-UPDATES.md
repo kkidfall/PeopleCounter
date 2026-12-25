@@ -2,6 +2,12 @@
 
 Windows x64 and Apple Silicon Mac builds from 0.6.5 check this public feed automatically. For a fresh install or an older version, use the [latest full package](https://github.com/kkidfall/PeopleCounter/releases/latest). To test an update from 0.6.5, launch that version and let it download the newer package. Updates are full downloads, even for small changes. On Linux, install the latest DEB manually.
 
+## Local preview retention from 0.9.13
+
+After a successful Mac replacement, the preview updater keeps the last rollback beside the live app. It may delete older unchanged backups marked by this updater. A Windows per-user installation records its version on normal exit. As new versions are registered, the app keeps the latest previous managed installation and can remove older unchanged managed files, versioned shortcuts and their uninstall entries. Linux uses its distribution package manager.
+
+Earlier unmarked installations and backups, extra files, changed payloads, inaccessible paths and links are left for manual review. Receipts are a safeguard against accidental removal. They cannot authenticate the publisher. Keep independent backups of event data. Retaining an old app does not reverse database upgrades. Windows retirement needs a native rehearsal.
+
 ## Using updates
 
 - The desktop app checks [kkidfall/PeopleCounter](https://github.com/kkidfall/PeopleCounter/releases) on launch, when the dashboard reloads and every six hours while open. No setup, GitHub account or token is required. Use **Updates → Check now** to retry immediately.

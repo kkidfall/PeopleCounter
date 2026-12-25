@@ -3,7 +3,7 @@ const {app,BrowserWindow,dialog,ipcMain,Menu,protocol}=require('electron');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {channel,gesture,newer,verify}=require('./protocol.cjs');
+const {channel,gesture,newer,verify,recoverable}=require('./protocol.cjs');
 const root=path.dirname(process.execPath);
 const {scheme,pages,loadBundle,allowed}=require('./bundle.cjs');
 protocol.registerSchemesAsPrivileged([{scheme,privileges:{standard:true,secure:true}}]);
@@ -35,19 +35,89 @@ ipcMain.on('gesture',(event,data)=>{
     engine.stdin.write(JSON.stringify(data)+'\n');
 });
 ipcMain.handle('version',event=>trusted(event)?app.getVersion():null);
+ipcMain.handle('staff-review',async(event,request)=>{
+  const {slot,run,action,revision}=request||{};
+  const live=()=>trusted(event)&&event.senderFrame.url===pages[1]&&ready&&!closing&&
+    engine?.stdin.writable&&!engine.stdin.writableNeedDrain;
+  if(action==='storage-check'){
+    if(!live()||slot!==0||![run,revision].every(n=>Number.isSafeInteger(n)&&n>0))return false;
+    const answer=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Run check'],
+      defaultId:0,cancelId:0,message:'Test Windows user protection?',
+      detail:'Save, read and remove a temporary generated record. No camera or employee sample is used.'});
+    if(answer.response!==1||!live())return false;
+    engine.stdin.write(JSON.stringify([0,run,action,revision])+'\n');
+    return true;
+  }
+  if(action==='daily-enable'){
+    const {digest,prompt}=request;
+    if(!live()||slot!==0||![run,revision].every(n=>Number.isSafeInteger(n)&&n>0)||
+       typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest)||
+       typeof prompt!=='string'||!prompt.length||prompt.length>330||/[^ -~\n]/.test(prompt))return false;
+    const answer=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Enable daily startup'],
+      defaultId:0,cancelId:0,message:'Start cameras, map counting and staff exclusion each scheduled day?',
+      detail:prompt+'\n\nThis takes control of the listed cameras now, stops them outside hours and resumes during open hours, even after restart. '+
+        'Saved samples unlock automatically. All faces in view, including visitors, may be compared. Matches change totals and can be wrong. '+
+        'Only enable for a supervised trial with permission from everyone in view.'});
+    if(answer.response!==1||!live())return false;
+    engine.stdin.write(JSON.stringify([0,run,action,revision,digest,prompt])+'\n');
+    return true;
+  }
+  const saved=['show-enroll','show-compare','show-automatic','show-delete'].includes(action);
+  const remove=action==='show-delete',extra=request?.value;
+  if(!live()||![run,revision].every(n=>Number.isSafeInteger(n)&&n>0)||
+     !(remove?slot===0:Number.isSafeInteger(slot)&&slot>0)||
+     (!saved&&!['enroll','compare','automatic'].includes(action)))return false;
+  const enroll=action==='enroll'||action==='show-enroll';
+  const auto=action==='automatic'||action==='show-automatic',hours=request.hours??2;
+  if(saved?(!Number.isSafeInteger(extra)||extra<0||(!remove&&(extra*1000<=Date.now()||extra>=2**38))):
+      ![2,8,12].includes(hours))return false;
+  const expiration=saved&&!remove?new Date(extra*1000).toLocaleString():'';
+  const answer=await dialog.showMessageBox(win,{type:'question',
+    buttons:['Cancel',remove?'Delete':enroll?'Add sample':auto?'Exclude automatically':'Start review'],
+    defaultId:0,cancelId:0,
+    message:remove?(extra?'Delete sample #'+extra+'?':'Delete all saved samples for this show?'):
+      enroll?'Add a staff face sample from camera #'+slot+'?':auto?
+      'Automatically exclude staff from map visitor counts?':'Start comparing faces on all mapped cameras?',
+    detail:remove?'Matching will stop. Deleted samples require fresh enrollment. Counts will stay.':
+      enroll?'Confirm one consenting employee is alone in view. '+(saved?
+        'Save their biometric template on this PC using Windows user protection until '+expiration+'? Get permission for this retention period.':
+        'The biometric sample stays in memory for up to '+hours+' hours from first enrollment.'):
+      (saved?'Unlock this show’s samples until '+expiration+'. ':'')+
+      'All mapped cameras will compare faces, including visitors. Only use with permission from everyone in the trial. '+
+      (auto?'Repeated matches change totals without further prompts. Visitors can be excluded by mistake.':'Review suggestions manually.')});
+  if(answer.response!==1||!live())return false;
+  const packet=[slot,run,action,revision];
+  if(saved)packet.push(extra);
+  else if(enroll&&hours!==2)packet.push(hours);
+  engine.stdin.write(JSON.stringify(packet)+'\n');
+  return true;
+});
 ipcMain.handle('counter-request',async(event,path,body)=>{
   if(!trusted(event)||!ready||closing)throw Error('Counter unavailable');
   const mode=event.senderFrame.url===pages[1]?'booths':'single';
   return control.send(mode,path,body);
 });
+ipcMain.handle('startup',async(event,value)=>{
+  if(!trusted(event))return false;
+  if(typeof value==='boolean'){
+    const answer=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Apply'],defaultId:0,cancelId:0,
+      message:value?'Open People Counter when you sign in to Windows?':'Turn off opening People Counter at sign-in?',
+      detail:'If daily startup is enabled, cameras and staff matching resume during event hours.'});
+    if(answer.response===1&&trusted(event)&&!closing)app.setLoginItemSettings({openAtLogin:value,path:process.execPath});
+  }
+  return app.getLoginItemSettings({path:process.execPath}).openAtLogin;
+});
 ipcMain.handle('save',async(event,report)=>{
-  if(!trusted(event)||!['csv','json'].includes(report?.format)||typeof report.content!=='string'||
+  if(!trusted(event)||!['csv','json','pdf','xlsx'].includes(report?.format)||typeof report.content!=='string'||
     report.content.length>16000000)return false;
   const ext=report.format;
+  const binary=ext==='pdf'||ext==='xlsx';
+  const bytes=binary?Buffer.from(report.content,'base64'):report.content;
+  if(binary&&bytes.subarray(0,ext==='pdf'?5:2).toString()!==(ext==='pdf'?'%PDF-':'PK'))return false;
   const {filePath,canceled}=await dialog.showSaveDialog(win,{title:'Save counts',
     defaultPath:'People Counter.'+ext,filters:[{name:ext.toUpperCase(),extensions:[ext]}]});
   if(canceled||path.extname(filePath).toLowerCase()!=='.'+ext)return false;
-  await fs.writeFile(filePath,report.content,'utf8');
+  await fs.writeFile(filePath,bytes,'utf8');
   return true;
 });
 function fail(reason){
@@ -97,7 +167,13 @@ function openWindow(){
       posted=true;win.setTitle(title);win.show();
     }catch{fail('The embedded preview could not start. Reinstall the complete Windows package.');}
   });
-  wc.on('render-process-gone',()=>fail('The display closed unexpectedly. Reopen the app.'));
+  let reloaded=false;
+  wc.on('render-process-gone',()=>{
+    if(closing||updating)return;
+    if(reloaded||!posted)return fail('The display closed unexpectedly. Reopen the app.');
+    reloaded=true;posted=false;flight.clear();pending.clear();
+    win.loadURL(pages[1]).catch(()=>fail('The display could not restart. Reopen the app.'));
+  });
   win.on('close',event=>{event.preventDefault();if(!updating)shutdown();});
   const env={...process.env};
   delete env.PYTHONPATH; delete env.PYTHONHOME;
@@ -117,6 +193,11 @@ function openWindow(){
         buttons:['Retry','Cancel'],cancelId:1,defaultId:0});
       if(result.response===0)app.relaunch({args:[]});
       app.exit();return;
+    }
+    if(recoverable({posted,closing,updating,code,retried:process.argv.includes('--counter-retried')})){
+      closing=true;
+      app.relaunch({args:['--counter-retried']});
+      app.exit(1);return;
     }
     fail('The local counter stopped. Check the installation and restart.');
   });
@@ -214,7 +295,7 @@ async function install(event,expected,available){
     const confirm=await dialog.showMessageBox(win,{type:'warning',title:'Install local update',
       message:'Install People Counter '+version+' and restart?',
       detail:origin+'\nUnsigned test build. Only install from a trusted publisher. SHA-256\n\n'+expected+
-        '\n\nThe current window will close. History stays on this computer.',
+        '\n\nThe current window will close. History stays here. We keep one previous managed version and remove older unchanged copies.',
       buttons:['Cancel','Install and restart'],defaultId:0,cancelId:0});
     if(confirm.response!==1)return {message:'Update cancelled.'};
     if(!trusted(event))throw Error('Return to the app before updating.');

@@ -11,7 +11,7 @@ from verify_workers import wait
 SIZE=(960,540)
 
 
-def videos(folder):
+def videos(folder,cycles=1):
     import cv2 as cv
     import numpy as np
     photo=cv.imread('tests/oval-office.jpg')[65:395,125:395]
@@ -20,7 +20,8 @@ def videos(folder):
         writer=cv.VideoWriter(str(path),cv.VideoWriter_fourcc(*'MJPG'),12,SIZE)
         assert writer.isOpened()
         try:
-            for n in range(155):
+            for frame_number in range(155*cycles):
+                n=frame_number%155
                 frame=np.zeros((540,960,3),np.uint8)
                 x=100+min(500,max(0,min(n-32,129-n)*14))
                 y=64+27*(i-1)

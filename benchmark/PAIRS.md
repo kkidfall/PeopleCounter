@@ -1,5 +1,7 @@
 # Paired camera evaluation
 
+[0.9.12 calibration and obstruction results](SPATIAL.md) · [0.9.11 timing](SYNC.md) · [0.9.10 groups and overlap](GROUPS.md) · [0.9.8 crowded crossings](CORNERS.md) · [0.9.7 recovery results](RECOVERY.md) · [0.9.6 overlap results](OVERLAP.md) · [0.9.5 floor map comparison on these same pairs](MAP-PAIRS.md)
+
 [Open the local report](comparison.html) · [Configure a pair](../TRACKING.md) · [Earlier source and annotation method](README.md)
 
 See the [follow-up on guarded counting](GUARDED.md) for the latest comparison. The results below describe the original policies.

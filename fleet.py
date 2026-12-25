@@ -12,11 +12,15 @@ from agreement import Agreement
 from alignment import Alignment
 from booth import Booth
 from projection import Projections
+from venue import Venue
+from daily import Daily
+from health import Health
 from operating import Weekly
 from quality import Quality,check
 from tracking import MODES
 from collections import deque
 from monitor import SpotStore, send_command
+import faults
 
 
 DEMO = [
@@ -30,6 +34,7 @@ DEMO = [
 class Fleet:
     def __init__(self,path,config=None,edit=False,clock=time.monotonic,expandable=False):
         self.clock = clock
+        self.guard = faults.Guard(clock)
         self.simulated = config is None
         self.edit = edit
         self.display = None
@@ -118,6 +123,9 @@ class Fleet:
         self.alignment=Alignment(self)
         self.booth=Booth(self)
         self.projections=Projections(self)
+        self.health=Health(self)
+        self.venue=Venue(self)
+        self.daily=Daily(self)
         self.db.commit()
 
     def add_camera(self,name,camera):
@@ -188,28 +196,38 @@ class Fleet:
             if self.simulated:
                 job['last']=now
                 return key
+            parent=child=None
             try:
                 saved=self.db.execute('SELECT zone FROM feeds WHERE id=?',(i,)).fetchone()[0]
                 boundary=json.loads(saved) if saved and not feed.get('reset_zone') else feed.get('zone')
                 ctx=mp.get_context('spawn')
                 parent,child=ctx.Pipe()
                 options=self.quality.options(i)
+                options.update(self.health.options.get(i,{}))
                 if device:
                     options['device_key']=device['key']
                 args=(child,str(i)+' '+feed['name'],device['index'] if device else feed['source'],boundary,self.edit,
                       feed.get('region'),feed.get('booth',False),feed.get('crowd',False),
-                      feed.get('overlap',False),feed.get('tracker','classic'),feed.get('floor'),
+                      feed.get('overlap',False),self.health.tracker(i),feed.get('floor'),
                       any(p.ids[1]==i and p.policy=='guarded' for p in self.pairs),
                       self.spots.load(i) if i not in self.floors and not feed.get('reset_zone') else None,
                       self.display is not None,options)
                 proc=ctx.Process(target=run_feed,args=args,daemon=True)
                 proc.start()
-                child.close()
                 job.update(process=proc,pipe=parent)
+                child.close()
+                self.health.pending.pop(i,None)
+                self.health.exhausted.discard(i)
                 for pair in self.pairs:
                     if i in pair.ids and all(cam in self.running for cam in pair.ids):
                         self.begin_pair(pair)
             except Exception:
+                if job['process'] is None:
+                    for endpoint in (parent,child):
+                        if endpoint is not None:
+                            endpoint.close()
+                # The retry loop owns the attempt budget, including spawn failures.
+                job['retrying_start']=True
                 self._finish(i,'Failed: startup')
                 raise ValueError('Worker startup failed') from None
             return key
@@ -249,15 +267,17 @@ class Fleet:
             if (self.simulated or not self.edit or location in self.floors or not job
                     or job['id']!=run or job['stop'] is not None):
                 raise ValueError('Select a running, editable preview.')
+            if self.venue.mark and self.venue.mark['camera']==location and command[0] not in ('mouse','key'):
+                raise ValueError('Finish the floor marks first.')
             if self.alignment.locked(location) and command[0] not in ('mouse','key','clear'):
                 raise ValueError('Unlink cameras to edit individual spots.')
             send_command(job['commands'],command)
 
-    def stop(self,key,location=None):
+    def stop(self,key,location=None,*,scheduled=False):
         with self.lock:
             self._feed(location)
             job=self.running.get(location)
-            if not job or job['id']!=key or not self._online(location):
+            if not job or job['id']!=key or not scheduled and not self._online(location):
                 raise ValueError('Offline or stale session')
             if self.simulated:
                 self.tick()
@@ -271,6 +291,8 @@ class Fleet:
 
     def _finish(self,i,result):
         job=self.running.pop(i)
+        self.health.lost(i,job,result)
+        self.venue.finish(i)
         self.booth.finish(i)
         self.alignment.finish(i)
         self.projections.refresh()
@@ -350,8 +372,29 @@ class Fleet:
                             # totals and closed while we queued an unlink.
                             job['commands'].clear()
                             break
-                    while pipe.poll():
+                    # A busy feed cannot monopolize the coordinator, starve
+                    # other views, or postpone stop and schedule checks.
+                    for _ in range(64):
+                        if not pipe.poll():
+                            break
                         msg=pipe.recv()
+                        if msg[0]=='feet':
+                            try:
+                                self.venue.observe(i,*msg[1:])
+                            finally:
+                                if len(msg)==6:
+                                    for _,feature in msg[5]:
+                                        feature.fill(0)
+                                del msg
+                            continue
+                        if msg[0]=='enrolled':
+                            self.venue.staff.receive(i,*msg[1:])
+                            del msg
+                            continue
+                        if msg[0]=='marks' and self.venue.mark and msg[1]==self.venue.mark['token']:
+                            if self.venue.mark['camera']==i:
+                                self.venue.mark['image']=[list(p) for p in msg[2]]
+                            continue
                         if msg[0]=='quality':
                             job['quality']=msg[1]
                             continue
@@ -377,25 +420,50 @@ class Fleet:
                 except (EOFError,OSError):
                     if i in self.running:
                         self._finish(i,'Failed: worker exited')
+                except Exception:
+                    # One camera's unexpected error must not stop the others.
+                    faults.record(f'camera {i}')
+                    self._abandon(i,job)
                 if i in self.running:
                     if job['stop'] is not None and now-job['stop']>3:
                         self._finish(i,'Stopped: forced')
                     elif now-(job['last'] or job['start'])>25:
                         self._finish(i,'Failed: timeout')
 
-            self.booth.advance()
-            if self.alignment.walk:
-                self.alignment.check_walk()
-            self.association.advance(self.clock())
-            for pair in self.pairs+self.alignment.pairs:
-                if pair.key is None:
-                    continue
-                prior=pair.summary()
-                self.advance_pair(pair)
-                if pair.summary()!=prior:
-                    with self.db as db:
-                        db.execute('UPDATE comparisons SET summary=? WHERE id=?',
-                                   (json.dumps(pair.summary()),pair.key))
+            for name,step in (('daily startup',self.daily.tick),('camera health',self.health.tick),
+                              ('floor map',self.venue.tick),('booth total',self.booth.advance),
+                              ('alignment walk',self._check_walk),('shared areas',self._advance_pairs)):
+                self.guard.run(name,step)
+
+    def _check_walk(self):
+        if self.alignment.walk:
+            self.alignment.check_walk()
+
+    def _advance_pairs(self):
+        self.association.advance(self.clock())
+        for pair in self.pairs+self.alignment.pairs:
+            if pair.key is None:
+                continue
+            prior=pair.summary()
+            self.advance_pair(pair)
+            if pair.summary()!=prior:
+                with self.db as db:
+                    db.execute('UPDATE comparisons SET summary=? WHERE id=?',
+                               (json.dumps(pair.summary()),pair.key))
+
+    def _abandon(self,i,job):
+        """Close one feed after an unexpected error, even if closing fails too."""
+        try:
+            if i in self.running:
+                self._finish(i,'Failed: internal error')
+        except Exception:
+            faults.record(f'camera {i} close')
+            self.running.pop(i,None)
+            try:
+                if job['process'] and job['process'].is_alive():
+                    job['process'].kill()
+            except (ValueError,OSError):
+                pass
 
     def state(self,location,offset=0):
         with self.lock:
@@ -415,11 +483,13 @@ class Fleet:
                         status='Offline'
                     row.update(name=f['name'],status=status)
                 locations.append(dict(id=i,name=f['name'],computer=f['computer'],online=online,
-                                      tracker=f.get('tracker','classic'),calibrated=i in self.floors,
+                                      tracker=self.health.tracker(i),calibrated=i in self.floors,
                                       camera=i,status=status if online else 'Offline',
                                       seen=round(self.clock()-self.links[f['computer']]),
                                       entered=row['entered'] if row else None,departed=row['departed'] if row else None))
                 locations[-1]['run']=row['id'] if row else None
+                if self.edit and not self.simulated:
+                    locations[-1]['health']=self.health.state(i)
                 if job and self.edit and not self.simulated and i not in self.floors:
                     locations[-1].update(drawing=job['drawing'],locked=self.alignment.locked(i),
                                          projection=self.projections.state.get(i),
@@ -453,7 +523,8 @@ class Fleet:
                 spots=self.spots.state(location,active['id'] if active else None,rows)
                 spots['locked']=self.alignment.locked(location)
                 spots['drawing']=self.running[location]['drawing'] if active else None
-            return dict(booth=self.booth.state(locations) if self.edit and not self.simulated else None,
+            return dict(venue=self.venue.state() if self.edit and not self.simulated else None,
+                        booth=self.booth.state(locations) if self.edit and not self.simulated else None,
                         openings=self.spots.opening_totals(locations) if self.edit and not self.simulated else None,
                         agreement=booths,alignment=self.alignment.state(),mode='simulation' if self.simulated else 'feeds',locations=locations,spots=spots,
                         routes=[r.copy() for r in self.association.stats],
@@ -461,6 +532,9 @@ class Fleet:
 
     def close(self):
         with self.lock:
+            if self.venue.testing:
+                self.venue.end_test('App closed')
+            self.venue.staff.clear()
             for i in list(self.running):
                 self._finish(i,'Interrupted')
             self.db.close()

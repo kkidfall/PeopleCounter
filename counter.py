@@ -180,6 +180,18 @@ class Polygon:
                 inside = not inside
         return inside
 
+    def depth(self,x,y):
+        """Signed distance to the nearest edge. Positive is inside."""
+        inside = False
+        nearest = float('inf')
+        for (ax,ay),(bx,by) in self.edges:
+            dx,dy = bx-ax, by-ay
+            u = max(0,min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)))
+            nearest = min(nearest,hypot(x-ax-u*dx,y-ay-u*dy))
+            if (ay>y) != (by>y) and x < ax+(y-ay)*dx/dy:
+                inside = not inside
+        return nearest if inside else -nearest
+
 
 def encode_zone(zone,width,height):
     from dataclasses import astuple

@@ -1,0 +1,15 @@
+mode,fps,tolerance,case,marks,before,after,gained,lost,extras_before,extras_after
+recovery,25,0.8,corridor,234,177,177,0,0,23,23
+recovery,25,0.8,both,234,211,211,0,0,40,38
+recovery,25,0.8,front,234,145,145,0,0,0,0
+recovery,25,0.4,corridor,234,120,120,0,0,80,80
+recovery,25,0.4,both,234,163,163,0,0,88,86
+recovery,25,0.4,front,234,119,119,0,0,26,26
+recovery,30,0.8,single,100,84,84,0,0,21,21
+recovery,30,0.8,identical,100,84,84,0,0,21,21
+recovery,30,0.8,staggered,100,91,91,0,0,13,13
+recovery,30,0.8,partial,100,85,85,0,0,16,16
+recovery,30,0.4,single,100,41,41,0,0,64,64
+recovery,30,0.4,identical,100,41,41,0,0,64,64
+recovery,30,0.4,staggered,100,49,49,0,0,55,55
+recovery,30,0.4,partial,100,46,46,0,0,55,55

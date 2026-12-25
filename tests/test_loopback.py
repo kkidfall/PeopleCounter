@@ -23,7 +23,7 @@ class LocalOnly(unittest.TestCase):
         self.host = '127.0.0.1:'+str(srv.server_port)
         self.origin = 'http://'+self.host
         self.key = self.station.start(1)
-        self.routes = {'/':None,'/panel.js':None,'/panel.css':None,'/state?location=1':None,
+        self.routes = {'/':None,'/panel.js':None,'/panel.css':None,'/studio.js':None,'/venue':{'action':'history','key':1},'/state?location=1':None,
                        '/devices':None,'/start-selected':{'keys':['one']},
                        '/profile-name':{'id':1,'name':'West'},'/prepare-update':{'confirm':'update'},
                        '/quality':{'location':2,'capture':'4k','analysis':'detail'},
@@ -32,6 +32,18 @@ class LocalOnly(unittest.TestCase):
                        '/edit':{'location':1,'id':self.key,'action':'primary'},
                        '/link':{'location':1,'connected':True},'/start':{'id':2},'/stop':{'id':self.key},
                        '/locations':{'name':'North','camera':2},'/quit':{'confirm':'quit'}}
+
+    def test_no_face_enrollment_or_activation_over_http(self):
+        from dashboard import booth_profiles
+        self.server.native=self.server.desktop=True
+        f=self.server.booths=Fleet(':memory:',booth_profiles(),True)
+        self.addCleanup(f.close)
+        for action in ('enroll','compare','automatic','gallery','show-enroll','show-automatic','show-compare','show-delete','daily-enable','storage-check'):
+            status,_=self.send('/venue',dict(action=action,event=1,revision=f.venue.revision),
+                               {'X-Station-Mode':'booths'})
+            self.assertEqual(status,400)
+        self.assertFalse(f.venue.staff.gallery)
+        self.assertFalse(f.venue.staff.scanning)
 
     def test_desktop_picker_and_update_require_idle(self):
         from dashboard import booth_profiles
@@ -158,7 +170,7 @@ class LocalOnly(unittest.TestCase):
         self.assertEqual(self.station.active.profile['id'],2)
 
     def test_browser_reads_and_no_preview(self):
-        for path in ['/','/panel.css','/panel.js']:
+        for path in ['/','/panel.css','/panel.js','/studio.js']:
             self.assertEqual(self.send(path,None,{'Origin':None,'X-Station-Read':None,
                              'Sec-Fetch-Site':'none' if path=='/' else 'same-origin'})[0],200)
         self.assertEqual(self.send('/state',None,{'Origin':None})[0],200)

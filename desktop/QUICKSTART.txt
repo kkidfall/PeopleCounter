@@ -1,8 +1,36 @@
-People Counter 0.6.9   |   Test build
+People Counter 0.9.14   |   Local preview
+
+See STUDIO.md for the new Floor plan, Events, Analytics and Cameras tabs.
+Use Floor plan > New L-shaped booth to create the example as a new event.
+Check Floor alignment under Camera timing during a practice walk.
+Heatmaps opens with smooth areas. Use Display to see recorded cells.
+Map counting has its own visitor totals. Do not add them to camera counts.
+Before enrollment use Settings > Staff matching > Test protected storage
+on Windows or Mac. Confirm the generated record and check for a pass.
+If this fails, leave enrollment off and check the account and storage.
+To check counting accuracy, go to Floor plan > Validate your counts.
+Start the map with every camera ready during open hours. Choose a walk
+test and start a manual check. Select 2 to 5 before tapping for a group.
+Finish to resume map totals. Use Save checks CSV for the full history.
+Staff matching is off by default. Use only with everyone's permission in
+an attended trial. Comparisons include visitors. On native Windows and
+Mac, save first and last dates and event hours in Events. Map each local
+camera, draw the perimeter and start map counting. In Settings choose
+Whole tradeshow, use the final closing and add one sample per employee.
+In Events choose Enable daily startup and approve once for this show.
+Keep the app open, signed in and awake. Reopening during event hours
+resumes the group. Stop for today skips the remaining shift even after
+restart. Disable daily startup stops all future starts. Without a saved
+approval, use Resume auto-exclusion each morning.
+Protected enrollment lasts until the selected end. If the app is closed,
+cleanup runs on next launch. Use Delete all before uninstalling or moving
+data. The 2, 8 and 12 hour sessions stay in memory only. See STUDIO.md.
+Misses and false matches are possible. Correct totals in Analytics.
+This preview has not been published to the automatic update feed.
 
 On Windows stop any active feeds, choose Quit app in the old dashboard,
-then close the old windows and run the full 0.6.9 installer. Open People
-Counter 0.6.9 from the desktop or Start menu. Look for 0.6.9 and Windows
+then close the old windows and run the full 0.9.14 installer. Open People
+Counter 0.9.14 from the desktop or Start menu. Look for 0.9.14 and Windows
 inside the app and the Connected cameras picker. Windows now reads its
 own dashboard files and uses a private pipe for commands and previews.
 If the history is in use, quit the older counter before choosing Retry.
@@ -69,7 +97,7 @@ clicks by up to nine preview pixels. Undo misplaced points.
 
 Windows and Mac open on the picker with in-app previews. On Linux choose
 Booth cameras to see the device picker. Linux opens http://127.0.0.1:8766/
-in a browser and uses separate local previews. No feed starts on launch.
+in a browser and uses separate local previews. Daily startup is unavailable on Linux.
 
 Windows and Mac automatically check kkidfall/PeopleCounter on GitHub
 at startup and every six hours while open. No sign-in or setup is needed.
@@ -143,11 +171,11 @@ without stopping any counters.
    session. Preview labels show local observations. See Shared booth
    estimate below for combined counts and uncertain groups. Both cameras
    must run. Unlink and recalibrate after any camera or device change.
-8. Select Schedule for each camera. Pick days, hours and optional first
+8. For individual feeds without daily startup, select Schedule. Pick days, hours and optional first
    and last start dates. Save hours, stop any manual session, then Enable
    schedule. A shift already in progress starts immediately. Earlier end
    times run overnight. Keep the computer awake and the app open. Each
-   launch starts with schedules off. Stopping skips the rest of a shift.
+   launch starts with individual schedules off. Stopping skips the rest of a shift.
    Disable schedules before changing modes.
 9. Export counts prepares CSV or JSON by session or interval. Choose
    selected or all locations in this mode and optional dates. Save file

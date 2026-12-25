@@ -1,0 +1,27 @@
+mode,fps,tolerance,case,marks,before,after,gained,lost,extras_before,extras_after
+recovery,25,0.8,corridor,234,177,177,0,0,23,23
+recovery,25,0.8,both,234,209,211,2,0,43,38
+recovery,25,0.8,front,234,145,145,0,0,0,0
+recovery,25,0.4,corridor,234,120,120,0,0,80,80
+recovery,25,0.4,both,234,162,163,1,0,90,86
+recovery,25,0.4,front,234,119,119,0,0,26,26
+recovery,30,0.8,single,100,84,84,0,0,21,21
+recovery,30,0.8,identical,100,84,84,0,0,21,21
+recovery,30,0.8,staggered,100,90,91,1,0,15,13
+recovery,30,0.8,partial,100,82,85,3,0,24,16
+recovery,30,0.4,single,100,41,41,0,0,64,64
+recovery,30,0.4,identical,100,41,41,0,0,64,64
+recovery,30,0.4,staggered,100,49,49,0,0,56,55
+recovery,30,0.4,partial,100,46,46,0,0,60,55
+recovery,25,0.8,both at 5.0 Hz,390,282,282,0,0,58,58
+recovery,25,0.4,both at 5.0 Hz,390,191,191,0,0,149,149
+recovery,25,0.8,both at 6.25 Hz,312,245,245,0,0,47,47
+recovery,25,0.4,both at 6.25 Hz,312,170,170,0,0,122,122
+recovery,25,0.8,both at 7 Hz,234,186,186,0,0,45,45
+recovery,25,0.4,both at 7 Hz,234,140,140,0,0,91,91
+recovery,25,0.8,both at 8 Hz,234,196,197,1,0,49,48
+recovery,25,0.4,both at 8 Hz,234,153,154,1,0,92,91
+recovery,25,0.8,both at 9 Hz,234,204,204,0,0,49,45
+recovery,25,0.4,both at 9 Hz,234,161,161,0,0,92,88
+recovery,25,0.8,both at 10 Hz,234,204,204,0,0,62,58
+recovery,25,0.4,both at 10 Hz,234,163,163,0,0,103,99

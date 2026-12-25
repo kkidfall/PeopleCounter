@@ -20,6 +20,7 @@ import app
 from devices import CameraMap, inventory, resolve
 from station import Station
 from monitor import Display, validate_command
+import faults
 
 BASE = Path(__file__).resolve().parent
 PORT = 8765
@@ -48,6 +49,20 @@ class Runtime:
         with self.commands:
             if self.closing.is_set():
                 return
+            if command[0] in ('enroll','compare','automatic','show-enroll','show-compare','show-automatic','show-delete','daily-enable','storage-check'):
+                if self.native and self.desktop and self.booths and not self.demo_only:
+                    with self.booths.lock:
+                        daily=self.booths.daily
+                        if command[0]=='storage-check' and slot==0:
+                            self.booths.venue.staff.check_storage(run,command[1])
+                        elif command[0]=='daily-enable' and slot==0:
+                            if self.station.active or self.station.schedule.armed:
+                                daily.message='Stop the single camera and its schedule first.'
+                            else:
+                                daily.enable(run,*command[1:])
+                        elif not daily.armed or command[0]=='show-delete':
+                            self.booths.venue.staff.request(slot,run,*command)
+                return
             if isinstance(self.station, Fleet):
                 self.station.edit_spot(slot,run,command)
             elif slot and self.booths:
@@ -59,13 +74,22 @@ class Runtime:
 
     def scheduler(self):
         # A single-camera preview may occupy the main thread for an entire shift.
+        guard=faults.Guard()
         while not self.closing.wait(.5):
             with self.commands:
                 if self.closing.is_set():
                     return
-                for station in (self.station,self.booths):
-                    if station and station.schedule.armed:
-                        station.schedule.tick()
+                try:
+                    guard.run('schedules',self.tick_schedules)
+                except Exception:
+                    # Schedules that cannot run must not leave cameras on.
+                    self.request_close()
+                    return
+
+    def tick_schedules(self):
+        for station in (self.station,self.booths):
+            if station and station.schedule.armed:
+                station.schedule.tick()
 
     def check_mode(self,station):
         if self.booths is None:
@@ -73,16 +97,16 @@ class Runtime:
         if station is self.booths:
             if self.station.active or self.station.schedule.armed:
                 raise ValueError('Stop the single session and disable its schedule first.')
-        elif self.booths.running or self.booths.schedule.armed:
+        elif self.booths.daily.armed or self.booths.running or self.booths.schedule.armed or self.booths.health.pending:
             raise ValueError('Stop booth cameras and disable their schedules first.')
 
     def watch_window(self):
         # Only the desktop window owns the write end. EOF also covers a host crash.
         try:
             if self.electron:
-                self.station.display.read(self.window_command, self.pipe_request)
+                self.station.display.read(self.safe_command, self.pipe_request)
             else:
-                self.station.display.read(self.window_command)
+                self.station.display.read(self.safe_command)
         except OSError:
             pass
         finally:
@@ -90,10 +114,21 @@ class Runtime:
                 self.request_close()
 
 
+    def safe_command(self, slot, run, command):
+        # One failed window command must not close the app and its cameras.
+        try:
+            self.window_command(slot, run, command)
+        except Exception:
+            faults.record('window command')
+
     def pipe_request(self, message):
         # Invoked only by the inherited private channel. No socket, local web
         # server, browser navigation, or untrusted choice of destination.
-        return DesktopRequest(self).execute(message)
+        try:
+            return DesktopRequest(self).execute(message)
+        except Exception:
+            faults.record('desktop request')
+            return DesktopRequest.respond(500,{'error':'The engine recorded an unexpected error.'})
 
 
 class LoopbackServer(Runtime, ThreadingHTTPServer):
@@ -102,6 +137,11 @@ class LoopbackServer(Runtime, ThreadingHTTPServer):
     def __init__(self, port=PORT):
         Runtime.__init__(self)
         ThreadingHTTPServer.__init__(self, ('127.0.0.1',port), Handler)
+
+    def handle_error(self, request, client_address):
+        # A browser closing its connection is routine.
+        if not isinstance(sys.exc_info()[1],OSError):
+            faults.record('local page request')
 
     def server_bind(self):
         if self.server_address[0] != '127.0.0.1':
@@ -180,10 +220,15 @@ class Actions:
         if (self.path=='/prepare-update' and self.server.desktop and not self.server.demo_only
                 and (self.server.native or self.server.electron)):
             if data!={'confirm':'update'} or self.server.station.active or self.server.station.schedule.armed or (
-                self.server.booths and (self.server.booths.running or self.server.booths.schedule.armed)):
+                self.server.booths and (self.server.booths.daily.armed or self.server.booths.running or self.server.booths.schedule.armed or self.server.booths.health.pending)):
                 raise ValueError('Stop every session and disable schedules before updating.')
             self.server.request_close()
             return True
+        if isinstance(station,Fleet) and station.daily.armed and (
+                self.path in ('/start','/start-selected','/quality','/alignment','/profile-name','/locations')
+                or self.path=='/schedule' and data.get('action')=='enable'
+                or self.path=='/venue' and data.get('action')=='processing'):
+            raise ValueError('Disable daily startup in Events before changing camera setup.')
         if self.path=='/profile-name' and station is self.server.booths and station.expandable:
             station.rename_camera(data.get('id'),data.get('name'))
             return True
@@ -195,6 +240,12 @@ class Actions:
                 raise ValueError('Confirm app exit.')
             self.server.request_close()
             return True
+        if self.path=='/venue' and isinstance(station,Fleet) and station.edit and not station.simulated and not self.server.demo_only:
+            with station.lock:
+                if data.get('action') in ('processing','cancel-retry'):
+                    station.health.save(data)
+                    return True
+                return station.venue.command(data)
         if self.path=='/report':
             return report(station,isinstance(station,Fleet),data,self.server.demo_only)
         if self.path=='/alignment' and isinstance(station,Fleet):
@@ -255,7 +306,12 @@ class Actions:
                 else:
                     value = station.start(key)
             elif isinstance(station,Fleet):
-                value = station.stop(key,data.get('location'))
+                with station.lock:
+                    i=data.get('location')
+                    if type(i)==int and station.daily.jobs.get(i)==key:
+                        station.daily.stop_today()
+                        return True
+                    value = station.stop(key,i)
             else:
                 value = station.stop(key)
         else:
@@ -291,7 +347,7 @@ class DesktopRequest(Actions):
                 return self.read_data(urlsplit(self.path))
             if not isinstance(body,dict):
                 raise ValueError('Invalid command.')
-            if len(json.dumps(body,ensure_ascii=False).encode())>(4096 if self.path=='/alignment' else 1024):
+            if len(json.dumps(body,ensure_ascii=False).encode())>(14000 if self.path=='/venue' else 4096 if self.path=='/alignment' else 1024):
                 raise ValueError('Invalid body length.')
             with self.server.commands:
                 value=self.apply_command(self.target,body)
@@ -362,7 +418,7 @@ class Handler(Actions, BaseHTTPRequestHandler):
             return self.respond(403, {})
         url = urlsplit(self.path)
         files = {'/': ('index.html','text/html'), '/panel.js': ('panel.js','text/javascript'),
-                 '/panel.css': ('panel.css','text/css')}
+                 '/studio.js': ('studio.js','text/javascript'), '/panel.css': ('panel.css','text/css')}
         if url.path in files:
             name, mime = files[url.path]
             return self.respond(200, (BASE/'web'/name).read_bytes(), mime)
@@ -373,7 +429,7 @@ class Handler(Actions, BaseHTTPRequestHandler):
             return self.respond(403, {})
         try:
             size = int(self.headers.get('Content-Length', '0'))
-            if not 0 < size <= (4096 if self.path=='/alignment' else 1024):
+            if not 0 < size <= (14000 if self.path=='/venue' else 4096 if self.path=='/alignment' else 1024):
                 raise ValueError('Invalid body length.')
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
@@ -428,6 +484,9 @@ def main(desktop_data=None, native=False, pipes=None):
                           or Path.home()/'.local/state')
             data = parent / 'PeopleCounter'
         data.mkdir(parents=True, exist_ok=True)
+        if not args.demo_only:
+            faults.start(data)
+            faults.install()
         if args.demo:
             station=Fleet(data/'simulated.sqlite3')
             station.start(1)
@@ -441,6 +500,13 @@ def main(desktop_data=None, native=False, pipes=None):
             if server.desktop and not args.demo_only:
                 server.booths = Fleet(data/'booths.sqlite3', booth_profiles(), True, expandable=True)
                 server.booths.cameras=CameraMap(server.booths)
+                if native:
+                    from show_staff import native_store
+                    staff=server.booths.venue.staff
+                    try:
+                        staff.enable_storage(native_store(data))
+                    except (OSError,AttributeError):
+                        staff.message='Protected storage unavailable. Whole tradeshow enrollment is disabled.'
         server.station=station
         if pipes:
             from monitor import PipeDisplay

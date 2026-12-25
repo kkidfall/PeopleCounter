@@ -45,7 +45,7 @@ def self_test():
     import dashboard
     import steady
     import sqlite3
-    for name in ('index.html', 'panel.css', 'panel.js'):
+    for name in ('index.html', 'panel.css', 'panel.js', 'studio.js'):
         if not (dashboard.BASE/'web'/name).is_file():
             raise RuntimeError('Missing dashboard files')
     ctx = multiprocessing.get_context('spawn')
@@ -67,6 +67,80 @@ def self_test():
             child.terminate()
             child.join()
         receiver.close()
+
+
+def three_feed_test():
+    """Only generated videos and a disposable database. No device scan or network."""
+    from collections import Counter
+    from tempfile import TemporaryDirectory
+    import time
+    import cv2 as cv
+    import numpy as np
+    from fleet import Fleet
+
+    class Previews:
+        def __init__(self):
+            self.received=Counter()
+
+        def push(self,i,run,jpeg,labels=()):
+            if jpeg:
+                if not jpeg.startswith(b'\xff\xd8') or not labels or labels[0]['name']!='Primary':
+                    raise RuntimeError('Unexpected worker preview')
+                self.received[i,run]+=1
+
+    with TemporaryDirectory(prefix='pc-feeds-') as temp:
+        folder=Path(temp).resolve()
+        feeds=[]
+        for i in (1,2,3):
+            path=folder/f'synthetic{i}.avi'
+            writer=cv.VideoWriter(str(path),cv.VideoWriter_fourcc(*'MJPG'),6,(320,180))
+            if not writer.isOpened():
+                raise RuntimeError('MJPEG encoder unavailable')
+            try:
+                frame=np.full((180,320,3),i*50,np.uint8)
+                for _ in range(180):
+                    writer.write(frame)
+            finally:
+                writer.release()
+            feeds.append(dict(id=i,name=f'Test {i}',source=str(path)))
+        db=folder/'trial.db'
+        f=Fleet(db,dict(feeds=feeds),True)
+        f.display=Previews()
+        def wait(predicate):
+            until=time.monotonic()+40
+            while time.monotonic()<until:
+                f.tick()
+                if predicate():
+                    return
+                if any(row[0].startswith('Failed') for row in f.db.execute('SELECT result FROM runs')):
+                    raise RuntimeError('A test worker failed')
+                time.sleep(.02)
+            raise RuntimeError('Three-feed check timed out')
+        try:
+            runs={i:f.start(i) for i in (1,2,3)}
+            def all_ready():
+                return all(f.running.get(i,{}).get('id')==run and f.display.received[i,run]>=3
+                           for i,run in runs.items())
+            wait(all_ready)
+            f.stop(runs[2],2)
+            wait(lambda:2 not in f.running)
+            before=f.display.received.copy()
+            runs[2]=f.start(2)
+            wait(lambda:all_ready() and all(f.display.received[i,runs[i]]>before[i,runs[i]] for i in (1,3)))
+            for i,run in runs.items():
+                f.stop(run,i)
+            wait(lambda:not f.running)
+        finally:
+            f.close()
+        f=Fleet(db,dict(feeds=feeds),True)
+        try:
+            rows=f.db.execute('SELECT location,result,entered,departed FROM runs ORDER BY id').fetchall()
+            if [tuple(row) for row in rows]!=[(i,'Stopped',0,0) for i in (1,2,3,2)]:
+                raise RuntimeError('Unexpected history after a feed restart')
+        finally:
+            f.close()
+        disable_telemetry()
+        print('Three file workers passed. Labeled previews, independent restart, four saved sessions, telemetry DECLINED.')
 
 
 def check_data_available(home):
@@ -94,6 +168,9 @@ def check_data_available(home):
 
 
 def main():
+    if sys.argv[1:] == ['--test-feeds']:
+        three_feed_test()
+        return
     if sys.argv[1:] == ['--self-test']:
         self_test()
         return
@@ -126,6 +203,12 @@ def main():
         check_data_available(home)
     try:
         dashboard.main(desktop_data=home, native=native,pipes=pipes)
+        if electron:
+            from housekeeping import windows_close
+            try:
+                windows_close(PAYLOAD,home)
+            except (OSError,ValueError,KeyError,TypeError):
+                pass  # Retention is optional. Never block shutdown on a missing receipt.
     except OSError as exc:
         import errno
         if exc.errno in (errno.EADDRINUSE, 10048):

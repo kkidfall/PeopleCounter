@@ -69,18 +69,22 @@ const {EventEmitter}=require('node:events');
 const vm=require('node:vm');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function startShell(hasBridge) {
+async function startShell(hasBridge,argv=[]) {
   // Use the actual project main process script with OS, Electron and child
   // process calls replaced. No executable, webcam, web request or installer.
   const app=new EventEmitter(), ipcMain=new EventEmitter(),child=new EventEmitter();
   const result={windows:[],children:[],errors:[],previews:[]};
   const noop=()=>{};
   Object.assign(app,{getVersion:()=> '0.6.2',getPath:()=>'/app',setPath:noop,commandLine:{appendSwitch:noop},
+    getLoginItemSettings:()=>({openAtLogin:!!result.login?.openAtLogin}),
+    setLoginItemSettings:settings=>{result.login=settings;},
     setAppUserModelId:noop,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),
-    exit:code=>{result.exit=code;}});
-  ipcMain.handle=(name,callback)=>{if(name==='counter-request')result.requestApi=callback;if(name==='github')result.github=callback;};
+    relaunch:opts=>{result.relaunch=opts.args;},exit:code=>{result.exit=code;}});
+  result.child=child;
+  ipcMain.handle=(name,callback)=>{if(name==='startup')result.startup=callback;if(name==='staff-review')result.staff=callback;if(name==='counter-request')result.requestApi=callback;if(name==='github')result.github=callback;};
   Object.assign(child,{stdin:Object.assign(new EventEmitter(),{writable:true,end:noop}),stdout:new EventEmitter()});
   child.stdin.write=(line,cb)=>{
+    if(Array.isArray(JSON.parse(line))){result.handled=JSON.parse(line);return;}
     const {seq,path}=JSON.parse(line);
     const data=path==='/state'?{embedded:true,native:true,devicePicker:true,boothSwitch:true}:{};
     const payload=Buffer.from(JSON.stringify({status:200,data}));
@@ -108,7 +112,7 @@ async function startShell(hasBridge) {
   const bindings={
     'node:fs':{mkdirSync:noop},
     './bundle.cjs':{...require('../desktop/electron/bundle.cjs'),loadBundle:()=>noop},
-    electron:{app,ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:Window,dialog:{showErrorBox:(_title,error)=>result.errors.push(error)},Menu:{setApplicationMenu:noop}},
+    electron:{app,ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:Window,dialog:{showMessageBox:async()=>({response:result.confirmed?1:0}),showErrorBox:(_title,error)=>result.errors.push(error)},Menu:{setApplicationMenu:noop}},
     'node:child_process':{spawn:(program,args,options)=>{result.children.push({program,args,options});
       if(!args.includes('--electron-window')){
         const helper=new EventEmitter();
@@ -127,7 +131,7 @@ async function startShell(hasBridge) {
   const main=path.resolve(__dirname,'../desktop/electron/main.cjs');
   vm.runInNewContext(fs.readFileSync(main,'utf8'),{
     __dirname:path.dirname(main),require:name=>bindings[name]||require(name),
-    clearTimeout:noop,setTimeout:()=>({unref:noop}),process:{execPath:'/app/People Counter.exe',env:{}}});
+    clearTimeout:noop,setTimeout:()=>({unref:noop}),process:{execPath:'/app/People Counter.exe',env:{},argv}});
   await tick();
   assert.equal(result.windows.length,1);
   assert.equal(result.children.length,1);
@@ -201,8 +205,8 @@ test('installed UI is read locally and checked before any navigation',async t=>{
   const payload={};
   const config=path.join(dir,'resources','app','package.json');
   for(const name of ['github_updates.py','app.py','entry.py','dashboard.py','monitor.py','workers.py','devices.py','windows_devices.py','fleet.py',
-    'alignment.py','auto_align.py','walk_align.py','booth.py','projection.py','web/index.html','web/panel.css','web/panel.js']){
-    const file=['entry.py','github_updates.py'].includes(name)?'desktop/'+name:name;
+    'alignment.py','auto_align.py','walk_align.py','booth.py','projection.py','visits.py','spatial.py','housekeeping.py','venue.py','health.py','staff_review.py','show_staff.py','daily.py','event_report.py','event_archive.py','station_lab.py','web/studio.js','web/index.html','web/panel.css','web/panel.js']){
+    const file=['entry.py','github_updates.py','housekeeping.py'].includes(name)?'desktop/'+name:name;
     const bytes=fs.readFileSync(path.join(__dirname,'..',file));
     fs.writeFileSync(path.join(dir,'app',name),bytes);
     payload[name]=createHash('sha256').update(bytes).digest('hex');
@@ -239,4 +243,124 @@ test('only the main window can request GitHub checks and native helper commands 
   assert.deepEqual(Array.from(child.args.slice(-3)),['connect','0.6.2','test/counter']);
   assert.equal(shell.previews.at(-1).kind,'update-progress');
   assert.equal(shell.previews.at(-1).data,5);
+});
+
+test('face controls need the local main frame and explicit native confirmation',async()=>{
+  const shell=await startShell(true),wc=shell.windows[0].webContents;
+  wc.mainFrame={url:shell.windows[0].url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  const req={slot:1,run:2,action:'enroll',revision:3};
+  assert.equal(await shell.staff(event,req),false);
+  shell.confirmed=true;
+  assert.equal(await shell.staff({...event,senderFrame:{}},req),false);
+  assert.equal(await shell.staff(event,{...req,revision:false}),false);
+  assert.equal(await shell.staff(event,{...req,action:'export'}),false);
+  assert.equal(shell.handled,undefined);
+  assert.equal(await shell.staff(event,req),true);
+  assert.deepEqual(shell.handled,[1,2,'enroll',3]);
+  assert.equal(await shell.staff(event,{...req,action:'compare'}),true);
+  assert.deepEqual(shell.handled,[1,2,'compare',3]);
+  for(const hours of [8,12]){
+    assert.equal(await shell.staff(event,{...req,hours}),true);
+    assert.deepEqual(shell.handled,[1,2,'enroll',3,hours]);
+  }
+  assert.equal(await shell.staff(event,{...req,hours:24}),false);
+  const auto={...req,action:'automatic',hours:12};
+  assert.equal(await shell.staff(event,auto),true);
+  assert.deepEqual(shell.handled,[1,2,'automatic',3]);
+  shell.confirmed=false;
+  assert.equal(await shell.staff(event,auto),false);
+  assert.equal(gesture([1,2,'automatic',3]),false);
+  assert.equal(gesture([1,2,'enroll',3]),false);
+});
+
+test('whole show enrollment, activation and withdrawal all require private confirmation',async()=>{
+  const shell=await startShell(true),wc=shell.windows[0].webContents;
+  wc.mainFrame={url:shell.windows[0].url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  const until=Math.floor(Date.now()/1000)+86400;
+  const req={slot:1,run:2,action:'show-enroll',revision:3,value:until};
+  assert.equal(await shell.staff(event,req),false);
+  shell.confirmed=true;
+  for(const action of ['show-enroll','show-automatic','show-compare']){
+    assert.equal(await shell.staff(event,{...req,action,value:5}),false);
+    assert.equal(await shell.staff(event,{...req,action}),true);
+    assert.deepEqual(shell.handled,[1,2,action,3,until]);
+    assert.equal(gesture(shell.handled),false);
+  }
+  const del={...req,slot:0,action:'show-delete'};
+  for(const value of [-1,true,1.5,'0'])assert.equal(await shell.staff(event,{...del,value}),false);
+  for(const value of [0,5]){
+    assert.equal(await shell.staff(event,{...del,value}),true);
+    assert.deepEqual(shell.handled,[0,2,'show-delete',3,value]);
+    assert.equal(gesture(shell.handled),false);
+  }
+  shell.confirmed=false;
+  assert.equal(await shell.staff(event,del),false);
+});
+
+test('only a confirmed main booth window can authorize a specific daily schedule',async()=>{
+  const shell=await startShell(true),wc=shell.windows[0].webContents;
+  wc.mainFrame={url:shell.windows[0].url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  const request={slot:0,run:2,revision:3,action:'daily-enable',digest:'f'.repeat(64),prompt:'Event #2\nMon 09:00-17:00'};
+  assert.equal(await shell.staff(event,request),false);
+  shell.confirmed=true;
+  for(const patch of [{slot:1},{revision:0},{digest:'wrong'},{prompt:'\u0000'},{prompt:'x'.repeat(331)}])
+    assert.equal(await shell.staff(event,{...request,...patch}),false);
+  assert.equal(await shell.staff({...event,senderFrame:{}},request),false);
+  assert.equal(await shell.staff(event,request),true);
+  assert.deepEqual(shell.handled,[0,2,'daily-enable',3,request.digest,request.prompt]);
+  assert.equal(gesture(shell.handled),false);
+});
+
+test('protected storage check requires a private confirmation and cannot pick records',async()=>{
+  const shell=await startShell(true),wc=shell.windows[0].webContents;
+  wc.mainFrame={url:shell.windows[0].url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  const request={slot:0,run:2,revision:3,action:'storage-check'};
+  assert.equal(await shell.staff(event,request),false);
+  shell.confirmed=true;
+  assert.equal(await shell.staff(event,{...request,slot:1}),false);
+  assert.equal(await shell.staff({...event,senderFrame:{}},request),false);
+  assert.equal(await shell.staff(event,{...request,value:9}),true);
+  assert.deepEqual(shell.handled,[0,2,'storage-check',3]);
+  assert.equal(gesture(shell.handled),false);
+});
+
+test('opening at Windows login requires a trusted window and approval, independent of camera access',async()=>{
+  const shell=await startShell(true),wc=shell.windows[0].webContents;
+  wc.mainFrame={url:shell.windows[0].url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  assert.equal(await shell.startup(event,true),false);
+  shell.confirmed=true;
+  assert.equal(await shell.startup({...event,senderFrame:{}},true),false);
+  assert.equal(await shell.startup(event),false);
+  assert.equal(await shell.startup(event,true),true);
+  assert.equal(shell.login.path,'/app/People Counter.exe');
+  assert.equal(shell.handled,undefined);
+  assert.equal(await shell.startup(event,false),false);
+});
+test('retry only a crashed ready counter once per launch',async()=>{
+  for(const [code,args,expected] of [[1,[],true],[null,[],true],[1,['--counter-retried'],false],[0,[],false],[49,[],false]]){
+    const s=await startShell(true,args);
+    if(code===49)s.confirmed=true; // dialog button 1 is Cancel
+    s.child.emit('exit',code);
+    await tick();
+    assert.equal(Boolean(s.relaunch),expected);
+    if(expected)assert.deepEqual(Array.from(s.relaunch),['--counter-retried']);
+  }
+  const {recoverable}=require('../desktop/electron/protocol.cjs');
+  for(const state of [{closing:true},{updating:true},{posted:false}]){
+    assert.equal(recoverable({posted:true,code:1,...state}),false);
+  }
+});
+test('one display recovery keeps the existing engine',async()=>{
+  const s=await startShell(true);
+  s.windows[0].webContents.emit('render-process-gone');
+  await tick();
+  assert.equal(s.children.length,1);
+  assert.equal(s.errors.length,0);
+  s.windows[0].webContents.emit('render-process-gone');
+  assert.equal(s.errors.length,1);
 });

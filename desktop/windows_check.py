@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import runpy
 from pathlib import Path
 import struct
 import subprocess
@@ -67,6 +68,12 @@ def check_channel(child):
     state=call('booths','/state')
     require(all(state.get(k) for k in ('native','embedded','devicePicker','boothSwitch')),
             'Embedded camera controls missing')
+    daily=state['venue']['daily']
+    require(not daily['armed'] and not daily.get('digest') and daily['phase']=='Off',
+            'Expected daily startup to be off for a new profile')
+    review=state['venue']['review']
+    require(review['protectedBy']=='Windows user protection' and not review['count'] and not review['scanning'],
+            'Expected an empty, locked Windows enrollment store')
     print('Private engine and camera picker ready',flush=True)
     inventory=call('booths','/devices')
     print('Selectable video sources:',len(inventory['devices']),flush=True)
@@ -99,20 +106,71 @@ def check_engine(cmd,root,env):
                 child.kill()
 
 
+def storage_round(stage,folder):
+    # Use two generated, non-biometric records. No real settings or cameras.
+    base=Path(__file__).resolve().parent
+    schedule=runpy.run_path(str(base/'rehearse_schedule.py'))
+    require(sys.platform=='win32' and (stage in ('write','read') or stage in schedule['PHASES']) and folder.parent==base and
+            folder.name.startswith('pc-test-') and not folder.is_symlink(),'Use the test kit dispatcher.')
+    app=base/'Counter/app'
+    runpy.run_path(str(app/'entry.py'))['disable_telemetry']()
+    from show_staff import WindowsData,SIZE
+    if stage in schedule['PHASES']:
+        class TestStorage(WindowsData):
+            reads=0
+
+            def read(self,ref):
+                self.reads+=1
+                return super().read(ref)
+        store=TestStorage(folder)
+        count=lambda:len(list(store.folder.glob('*.bin')))
+        phase=schedule['run'](stage,folder/'schedule.db',store,count)
+        require(phase==schedule['PHASES'][stage],'Unexpected scheduled state')
+        return
+    store=WindowsData(folder)
+    from daily import receipt
+    check_record(store,stage,'0'*32,bytearray((i%241 for i in range(SIZE))))
+    check_record(store,stage,'1'*32,receipt('1'*32,'a'*64))
+
+
+def check_record(store,stage,ref,data):
+    if stage=='write':
+        store.add(ref,data)
+        require(data not in store.path(ref).read_bytes(),'Plaintext found in synthetic record')
+    else:
+        require(store.read(ref)==data,'Could not reopen the protected fixture')
+        store.remove(ref)
+        require(not store.path(ref).exists(),'Test data was not removed')
+
+
 def main():
     require(sys.platform=='win32','Use this kit on Windows x64.')
     base=Path(__file__).resolve().parent
     root=base/'Counter'
+    if len(sys.argv)==3:
+        storage_round(sys.argv[1],Path(sys.argv[2]))
+        return
     verify_files(root)
     cmd=[str(root/'engine/python.exe'),'-I','-S','-B','-X','utf8',str(root/'app/entry.py')]
-    with tempfile.TemporaryDirectory(dir=base) as folder:
+    with tempfile.TemporaryDirectory(dir=base,prefix='pc-test-') as folder:
         env=os.environ.copy()
         env.update(LOCALAPPDATA=folder,APPDATA=folder,TEMP=folder,TMP=folder)
+        phases=runpy.run_path(str(base/'rehearse_schedule.py'))['PHASES']
+        for action in ('write','read',*phases):
+            result=subprocess.run(cmd[:-1]+[str(base/'windows_check.py'),action,folder],cwd=root,env=env,
+                                  stdin=subprocess.DEVNULL,timeout=30)
+            require(result.returncode==0,f'Windows protected schedule check failed at {action}. Keep show enrollment disabled.')
+        print('Generated DPAPI records including daily approval survived restart and were removed.',flush=True)
+        print('Simulated three-camera startup, skipped shift, missing device, recovery and expiry passed.',flush=True)
         cpu=subprocess.run(cmd+['--self-test'],cwd=root,env=env,timeout=110,stdout=subprocess.PIPE,
                            stdin=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         require(cpu.returncode==0 and b'telemetry DECLINED' in cpu.stdout,
                 'CPU check failed. Check media and Visual C++ prerequisites.')
         print('CPU blank-image test passed. Telemetry declined.',flush=True)
+        feeds=subprocess.run(cmd+['--test-feeds'],cwd=root,env=env,timeout=170,stdout=subprocess.PIPE,
+                             stdin=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        require(feeds.returncode==0 and b'telemetry DECLINED' in feeds.stdout,'Three-worker test failed.')
+        print('Three file workers, private previews and independent restart passed.',flush=True)
         check_engine(cmd+['--electron-window'],root,env)
     print('Checks complete. The actual window and camera feeds still need separate verification.')
 

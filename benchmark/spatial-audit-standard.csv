@@ -1,0 +1,77 @@
+mode,fps,tolerance,case,marks,before,after,gained,lost,extras_before,extras_after
+standard,25,0.8,corridor,234,177,177,0,0,23,23
+standard,25,0.8,both,234,206,206,0,0,36,29
+standard,25,0.8,front,234,145,145,0,0,0,0
+standard,25,0.4,corridor,234,120,120,0,0,80,80
+standard,25,0.4,both,234,162,160,0,2,80,75
+standard,25,0.4,front,234,119,119,0,0,26,26
+standard,25,0.8,corridor confirmed,234,177,177,0,0,23,23
+standard,25,0.8,both confirmed,234,206,206,0,0,36,29
+standard,25,0.8,front confirmed,234,145,145,0,0,0,0
+standard,25,0.4,corridor confirmed,234,120,120,0,0,80,80
+standard,25,0.4,both confirmed,234,160,158,0,2,82,77
+standard,25,0.4,front confirmed,234,119,119,0,0,26,26
+standard,30,0.8,single,100,84,84,0,0,21,21
+standard,30,0.8,identical,100,84,84,0,0,21,21
+standard,30,0.8,staggered,100,90,90,3,3,13,13
+standard,30,0.8,partial,100,88,94,6,0,13,8
+standard,30,0.4,single,100,41,41,0,0,64,64
+standard,30,0.4,identical,100,41,41,0,0,64,64
+standard,30,0.4,staggered,100,64,69,8,3,39,34
+standard,30,0.4,partial,100,54,59,5,0,47,43
+standard,30,0.8,single confirmed,100,84,84,0,0,21,21
+standard,30,0.8,identical confirmed,100,84,84,0,0,21,21
+standard,30,0.8,staggered confirmed,100,90,90,3,3,13,13
+standard,30,0.8,partial confirmed,100,85,91,6,0,16,11
+standard,30,0.4,single confirmed,100,41,41,0,0,64,64
+standard,30,0.4,identical confirmed,100,41,41,0,0,64,64
+standard,30,0.4,staggered confirmed,100,48,48,5,5,55,55
+standard,30,0.4,partial confirmed,100,46,50,4,0,55,52
+standard,25,0.8,aligned,234,206,206,0,0,36,29
+standard,25,0.8,front-120,234,206,206,0,0,36,29
+standard,25,0.8,corridor-120,234,206,206,0,0,36,29
+standard,25,0.8,front-240,234,206,206,0,0,36,29
+standard,25,0.8,corridor-240,234,206,206,0,0,36,29
+standard,25,0.4,aligned,234,162,160,0,2,80,75
+standard,25,0.4,front-120,234,162,160,0,2,80,75
+standard,25,0.4,corridor-120,234,162,160,0,2,80,75
+standard,25,0.4,front-240,234,162,160,0,2,80,75
+standard,25,0.4,corridor-240,234,162,160,0,2,80,75
+standard,25,0.8,aligned confirmed,234,206,206,0,0,36,29
+standard,25,0.8,front-120 confirmed,234,201,201,0,0,41,34
+standard,25,0.8,corridor-120 confirmed,234,201,201,0,0,41,34
+standard,25,0.8,front-240 confirmed,234,189,188,0,1,53,47
+standard,25,0.8,corridor-240 confirmed,234,189,188,0,1,53,47
+standard,25,0.4,aligned confirmed,234,160,158,0,2,82,77
+standard,25,0.4,front-120 confirmed,234,141,140,0,1,101,95
+standard,25,0.4,corridor-120 confirmed,234,141,140,0,1,101,95
+standard,25,0.4,front-240 confirmed,234,119,118,0,1,123,117
+standard,25,0.4,corridor-240 confirmed,234,119,118,0,1,123,117
+standard,25,0.8,front-160,234,190,190,0,0,46,39
+standard,25,0.8,corridor-160,234,194,194,0,0,45,41
+standard,25,0.8,front-200,234,194,194,0,0,44,40
+standard,25,0.8,corridor-200,234,190,190,0,0,45,38
+standard,25,0.4,front-160,234,149,149,0,0,87,80
+standard,25,0.4,corridor-160,234,148,148,0,0,91,87
+standard,25,0.4,front-200,234,148,148,0,0,90,86
+standard,25,0.4,corridor-200,234,149,149,0,0,86,79
+standard,25,0.8,front-160 confirmed,234,187,187,0,0,49,42
+standard,25,0.8,corridor-160 confirmed,234,190,190,0,0,49,45
+standard,25,0.8,front-200 confirmed,234,181,181,0,0,57,53
+standard,25,0.8,corridor-200 confirmed,234,182,181,0,1,53,47
+standard,25,0.4,front-160 confirmed,234,129,129,0,0,107,100
+standard,25,0.4,corridor-160 confirmed,234,129,129,0,0,110,106
+standard,25,0.4,front-200 confirmed,234,113,113,0,0,125,121
+standard,25,0.4,corridor-200 confirmed,234,119,118,0,1,116,110
+standard,25,0.8,both at 5.0 Hz,390,282,282,0,0,58,58
+standard,25,0.4,both at 5.0 Hz,390,191,191,0,0,149,149
+standard,25,0.8,both at 6.25 Hz,312,245,245,0,0,47,47
+standard,25,0.4,both at 6.25 Hz,312,170,170,0,0,122,122
+standard,25,0.8,both at 7 Hz,234,186,186,0,0,45,44
+standard,25,0.4,both at 7 Hz,234,140,140,0,0,91,90
+standard,25,0.8,both at 8 Hz,234,196,196,0,0,48,45
+standard,25,0.4,both at 8 Hz,234,157,157,0,0,87,84
+standard,25,0.8,both at 9 Hz,234,202,202,0,0,44,43
+standard,25,0.4,both at 9 Hz,234,160,159,0,1,86,86
+standard,25,0.8,both at 10 Hz,234,200,200,0,0,56,52
+standard,25,0.4,both at 10 Hz,234,160,160,0,0,96,92

@@ -1,5 +1,13 @@
 # People Counter
 
+[Local checkpoints and cleanup](LOCAL-BUILDS.md) · [Latest local builds and tests](RELEASE.md)
+
+**0.9.14** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.14. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+
+[Spatial alignment and obstruction results](benchmark/SPATIAL.md) · [Smooth heatmaps](STUDIO.md#heatmaps) · [Daily reports and backups](STUDIO.md#reports-and-event-copies) · [Local station demo](STUDIO.md#stations) · [Camera synchronization results](benchmark/SYNC.md) · [Group and overlap results](benchmark/GROUPS.md) · [Timing experiment](benchmark/TIMING.md)
+
+[Local test results](RELEASE.md) · [Observer check](STUDIO.md#validate-the-booth-with-an-independent-observer) · [Interactive floor map benchmark](benchmark/excon/floor-912-review.html) · [Earlier paired camera results](benchmark/CORNERS.md)
+
 [Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.9/PeopleCounter-0.6.9-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.9) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
 
 **0.6.9** lets you draw a boundary once and see the overlapping parts on two or three matched cameras. Use **Align cameras → Match 3–5 points** to match scattered floor details by number in 1 + 2, then use **+ Add camera pair** for 2 + 3. Four or five points work best at different angles.
@@ -62,7 +70,7 @@ The source dashboard stores SQLite history under `.local/counts.sqlite3`. Counts
 
 | Task | Requirements |
 | --- | --- |
-| Unit tests | Python 3.10+ standard library alone. No display, packages, model, or video. |
+| Unit tests | Python 3.10+ with NumPy and OpenCV for the full suite. No camera or model needed. |
 | Animated test preview | Desktop with display, 64-bit CPython 3.11, NumPy 1.26.4 and opencv-python 4.11.0.86. No model or input. |
 | Live counting | Same desktop plus OpenVINO 2025.1.0 CPU runtime, openvino-telemetry 2025.1.0 and packaging 24.2, the two FP16 files below and one video input. |
 

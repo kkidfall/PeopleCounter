@@ -214,7 +214,7 @@ def comparison(windows, refs):
     return results
 
 
-def report(windows, refs, results):
+def report(windows, refs, results, *, floor=False):
     # Only polygon coordinates, timestamps and notes go in the report. The browser
     # plays the unmodified originals from disk without a server or external calls.
     scenes = []
@@ -224,7 +224,7 @@ def report(windows, refs, results):
             points = [project_to_source(p, matrix) for p in w['polygon']]
             outlines.append(' '.join(f'{x:.1f},{y:.1f}' for x, y in points))
         scenes.append(dict(w, outlines=outlines))
-    payload = json.dumps(dict(fps=FPS, scenes=scenes, refs=refs, results=results),
+    payload = json.dumps(dict(fps=FPS, scenes=scenes, refs=refs, results=results, floor=floor),
                          separators=(',', ':')).replace('<', r'\u003c')
     template = (BENCH / 'review.template.html').read_text(encoding='utf-8')
     return template.replace('/*EXCON_DATA*/', payload)

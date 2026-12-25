@@ -7,6 +7,7 @@ from collections import deque
 from operating import Weekly
 from quality import Quality
 from monitor import SpotStore, send_command
+import faults
 from types import SimpleNamespace
 
 from counter import encode_zone, decode_zone
@@ -150,6 +151,7 @@ class Station:
                 result='Failed: check the source size and saved areas.'
         except Exception as exc:
             print(f'Capture failed: {exc}', flush=True)
+            faults.record('single camera',exc)
             if isinstance(exc, TimeoutError):
                 self.blocked = True
             result = ('Failed: detector unavailable' if isinstance(exc, ImportError)

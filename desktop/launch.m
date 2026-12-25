@@ -7,6 +7,7 @@
 #include <sys/socket.h>
 
 static NSString *homeURL;
+static BOOL canRecoverEngine;
 
 // Video goes directly to native views. WebKit never receives a pixel.
 @interface Monitor : NSView
@@ -323,6 +324,8 @@ static BOOL receiveBytes(int fd, void *target, size_t count) {
     config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     [config.userContentController addScriptMessageHandlerWithReply:self
         contentWorld:WKContentWorld.pageWorld name:@"saveCounts"];
+    [config.userContentController addScriptMessageHandlerWithReply:self
+        contentWorld:WKContentWorld.pageWorld name:@"staffReview"];
     if (![homeURL containsString:@":8767/"])
         [config.userContentController addScriptMessageHandlerWithReply:self
             contentWorld:WKContentWorld.pageWorld name:@"macUpdate"];
@@ -363,6 +366,13 @@ static BOOL receiveBytes(int fd, void *target, size_t count) {
                 [NSApp replyToApplicationShouldTerminate:YES];
             } else if (child.terminationStatus == 0 && self.ready) {
                 [NSApp terminate:nil];
+            } else if (self.ready && canRecoverEngine && child.terminationStatus != 48 && child.terminationStatus != 49) {
+                // Only a standard desktop launch may retry. Replace this process
+                // after its child has exited. A second failure stays visible.
+                canRecoverEngine=NO;
+                const char *exe=NSBundle.mainBundle.executablePath.fileSystemRepresentation;
+                execl(exe,exe,"--counter-retried",(char *)NULL);
+                [self displayError:@"The counter could not restart. Reopen the app."];
             } else if (child.terminationStatus == 48) {
                 [self displayError:@"The local port 8766 is busy. If the earlier People Counter page is open, choose Quit app there. Then close this window and open People Counter again."];
             } else {
@@ -412,7 +422,7 @@ static BOOL receiveBytes(int fd, void *target, size_t count) {
     NSAlert *alert=[NSAlert new];
     alert.messageText=@"Install the Mac update and restart?";
     alert.informativeText=[NSString stringWithFormat:
-        @"%@\n\nOnly install a trusted build. Verify this SHA-256 independently.\n\n%@\n\nThe current app will be kept in a backup folder beside the new one. Your history stays on this Mac.",
+        @"%@\n\nOnly install a trusted build. Verify this SHA-256 independently.\n\n%@\n\nThe current app stays beside the new one as a backup. Older unchanged backups created by this updater may be removed. Your history stays on this Mac.",
         origin,digest];
     [alert addButtonWithTitle:@"Cancel"];
     [alert addButtonWithTitle:@"Install and Restart"];
@@ -531,11 +541,83 @@ static BOOL receiveBytes(int fd, void *target, size_t count) {
                 replyHandler:(void (^)(id, NSString *))reply {
     NSString *url=message.frameInfo.request.URL.absoluteString;
     BOOL update=[message.name isEqualToString:@"macUpdate"];
+    BOOL staff=[message.name isEqualToString:@"staffReview"];
     if (self.closing || self.installing || self.window.attachedSheet || !self.engine.running ||
-        (!update && ![message.name isEqualToString:@"saveCounts"]) || message.webView!=self.page ||
+        (!update && !staff && ![message.name isEqualToString:@"saveCounts"]) || message.webView!=self.page ||
         !message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSDictionary.class] ||
         !([url isEqualToString:homeURL] || [url isEqualToString:[homeURL stringByAppendingString:@"?mode=booths"]])) {
         reply(nil,@"Unavailable");
+        return;
+    }
+    if (staff) {
+        NSDictionary *req=message.body;
+        NSString *action=req[@"action"];
+        BOOL probe=[action isEqual:@"storage-check"];
+        BOOL daily=[action isEqual:@"daily-enable"];
+        NSString *digest=req[@"digest"],*prompt=req[@"prompt"];
+        if (daily && (![digest isKindOfClass:NSString.class] || digest.length!=64 ||
+            [digest rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"].invertedSet].location!=NSNotFound ||
+            ![prompt isKindOfClass:NSString.class] || !prompt.length || prompt.length>330 ||
+            [prompt rangeOfString:@"[^ -~\\n]" options:NSRegularExpressionSearch].location!=NSNotFound)) {
+            reply(@NO,nil); return;
+        }
+        BOOL saved=[@[@"show-enroll",@"show-compare",@"show-automatic",@"show-delete"] containsObject:action];
+        BOOL remove=[action isEqual:@"show-delete"];
+        BOOL enroll=[action isEqual:@"enroll"] || [action isEqual:@"show-enroll"];
+        BOOL automatic=[action isEqual:@"automatic"] || [action isEqual:@"show-automatic"];
+        NSNumber *hours=req[@"hours"] ?: @2;
+        NSNumber *value=req[@"value"];
+        if (![url isEqualToString:[homeURL stringByAppendingString:@"?mode=booths"]] ||
+            (!daily && !probe && !saved && (![@[@2,@8,@12] containsObject:hours] ||
+                         (!enroll && !automatic && ![action isEqual:@"compare"])))) { reply(@NO,nil); return; }
+        for (NSString *key in (saved?@[@"slot",@"run",@"revision",@"value"]:@[@"slot",@"run",@"revision"])) {
+            NSNumber *n=req[key];
+            BOOL zero=((daily || probe || remove) && [key isEqual:@"slot"]) || (remove && [key isEqual:@"value"]);
+            if (![n isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)n)==CFBooleanGetTypeID()
+                || n.longLongValue<(zero?0:1) || n.doubleValue!=n.longLongValue || n.doubleValue>=9007199254740992.) {
+                reply(@NO,nil); return;
+            }
+        }
+        if (((daily || probe || remove) && [req[@"slot"] integerValue]!=0) || (saved && !remove &&
+            (value.doubleValue<=[NSDate date].timeIntervalSince1970 || value.doubleValue>=274877906944.))) {
+            reply(@NO,nil); return;
+        }
+        NSString *until=saved && !remove?[NSDateFormatter localizedStringFromDate:
+            [NSDate dateWithTimeIntervalSince1970:value.doubleValue] dateStyle:NSDateFormatterMediumStyle
+            timeStyle:NSDateFormatterShortStyle]:@"";
+        NSAlert *alert=[NSAlert new];
+        if (probe) {
+            alert.messageText=@"Test local Keychain access?";
+            alert.informativeText=@"Save, read and remove a temporary generated record. No camera or employee sample is used.";
+        } else if (daily) {
+            alert.messageText=@"Start cameras, map counting and staff exclusion each scheduled day?";
+            alert.informativeText=[prompt stringByAppendingString:@"\n\nThis takes control of the listed cameras now, stops them outside hours and resumes during open hours, even after restart. Saved samples unlock automatically. All faces in view, including visitors, may be compared. Matches change totals and can be wrong. Only enable for a supervised trial with permission from everyone in view."];
+        } else if (remove) {
+            alert.messageText=value.integerValue?[NSString stringWithFormat:@"Delete sample #%@?",value]:
+                @"Delete all saved samples for this show?";
+            alert.informativeText=@"Matching will stop. Deleted samples require fresh enrollment. Counts will stay.";
+        } else if (enroll) {
+            alert.messageText=[NSString stringWithFormat:@"Add a staff face sample from camera #%@?",req[@"slot"]];
+            alert.informativeText=saved?[NSString stringWithFormat:@"Confirm one employee is alone and consents to saving their biometric template in the local Mac Keychain until %@.",until]:
+                [NSString stringWithFormat:@"Confirm one consenting employee is alone in view. The biometric sample stays in memory for up to %@ hours from first enrollment.",hours];
+        } else {
+            alert.messageText=automatic?@"Automatically exclude staff from map visitor counts?":@"Start comparing faces on all mapped cameras?";
+            alert.informativeText=[NSString stringWithFormat:@"%@All mapped cameras will compare faces, including visitors. Only use with permission from everyone in the trial. %@",
+             saved?[NSString stringWithFormat:@"Unlock this show’s samples until %@. ",until]:@"",
+             automatic?@"Repeated matches change totals without further prompts. Visitors can be excluded by mistake.":@"Review suggestions manually."];
+        }
+        [alert addButtonWithTitle:@"Cancel"];
+        [alert addButtonWithTitle:probe?@"Run check":daily?@"Enable daily startup":remove?@"Delete":enroll?@"Add sample":automatic?@"Exclude automatically":@"Start review"];
+        [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response){
+            if (response!=NSAlertSecondButtonReturn || self.closing || !self.engine.running) { reply(@NO,nil); return; }
+            NSMutableArray *packet=[@[req[@"slot"],req[@"run"],req[@"action"],req[@"revision"]] mutableCopy];
+            if (daily) [packet addObjectsFromArray:@[digest,prompt]];
+            else if (saved) [packet addObject:@(value.longLongValue)];
+            else if (enroll) [packet addObject:@(hours.integerValue)];
+            NSMutableData *line=[[NSJSONSerialization dataWithJSONObject:packet options:0 error:nil] mutableCopy];
+            [line appendBytes:"\n" length:1];
+            reply(@(send(self.channel.fileDescriptor,line.bytes,line.length,MSG_DONTWAIT)==(ssize_t)line.length),nil);
+        }];
         return;
     }
     if (update) {
@@ -567,13 +649,19 @@ static BOOL receiveBytes(int fd, void *target, size_t count) {
         return;
     }
     NSString *format=message.body[@"format"], *content=message.body[@"content"];
-    if (![@[@"csv",@"json"] containsObject:format] || ![content isKindOfClass:NSString.class] ||
+    if (![@[@"csv",@"json",@"pdf",@"xlsx"] containsObject:format] || ![content isKindOfClass:NSString.class] ||
         content.length>24000000) {
         reply(nil,@"Invalid report");
         return;
     }
     NSSavePanel *panel=NSSavePanel.savePanel;
-    panel.allowedContentTypes=@[[format isEqual:@"csv"] ? UTTypeCommaSeparatedText : UTTypeJSON];
+    BOOL binary=[format isEqual:@"pdf"] || [format isEqual:@"xlsx"];
+    NSData *bytes=binary ? [[NSData alloc] initWithBase64EncodedString:content options:0] : [content dataUsingEncoding:NSUTF8StringEncoding];
+    if (!bytes || (binary && (bytes.length<5 || memcmp(bytes.bytes,[format isEqual:@"pdf"]?"%PDF-":"PK",[format isEqual:@"pdf"]?5:2)))) {
+        reply(nil,@"Invalid report");
+        return;
+    }
+    panel.allowedContentTypes=@[[UTType typeWithFilenameExtension:format] ?: UTTypeData];
     panel.nameFieldStringValue=[@"people-counts." stringByAppendingString:format];
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
         if (result!=NSModalResponseOK) {
@@ -581,7 +669,7 @@ static BOOL receiveBytes(int fd, void *target, size_t count) {
             return;
         }
         if (!panel.URL.isFileURL || ![panel.URL.pathExtension.lowercaseString isEqualToString:format] ||
-            ![content writeToURL:panel.URL atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
+            ![bytes writeToURL:panel.URL atomically:YES]) {
             reply(nil,@"Save failed");
             return;
         }
@@ -655,7 +743,7 @@ int main(int argc, char **argv) {
             [root stringByAppendingPathComponent:@"app/entry.py"]] mutableCopy];
         for (int i=1; i<argc; i++)
             if (strncmp(argv[i], "-psn_", 5)) [args addObject:[NSString stringWithUTF8String:argv[i]]];
-        if ([args containsObject:@"--self-test"] || [args containsObject:@"--no-browser"] ||
+        if ([args containsObject:@"--self-test"] || [args containsObject:@"--test-feeds"] || [args containsObject:@"--no-browser"] ||
             [args containsObject:@"--calibrate"] || [args containsObject:@"--help"]) {
             const char *cmd[args.count+2];
             cmd[0] = runtime.fileSystemRepresentation;
@@ -664,6 +752,8 @@ int main(int argc, char **argv) {
             execv(cmd[0], (char *const *)cmd);
             return 1;
         }
+        canRecoverEngine=args.count==6;
+        [args removeObject:@"--counter-retried"];
         [args addObject:@"--native-window"];
         homeURL=[args containsObject:@"--demo-only"] ? @"http://127.0.0.1:8767/" : @"http://127.0.0.1:8766/";
         [NSApplication sharedApplication];

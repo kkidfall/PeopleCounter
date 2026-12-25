@@ -108,11 +108,13 @@ def install(live,source,expected,stop):
     current=version(plistlib.loads((live/'Contents/Info.plist').read_bytes()))
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.zip' or source.stat().st_size>MAX_SIZE:
         raise UpdateError('Select the original local Mac release ZIP.')
+    from runpy import run_path
+    mark_backup=run_path(str(Path(__file__).with_name('housekeeping.py')))['mac_backup']
     prefix='People Counter backup '+'.'.join(map(str,current))+'-'
     work=Path(tempfile.mkdtemp(prefix=prefix,dir=live.parent))
     candidate=work/BUNDLE
     staged=work/'update.zip'
-    # Cleanup only failed staging. After a successful exchange the backup is permanent.
+    # Cleanup only failed staging. Keep the immediate rollback after a successful exchange.
     try:
         subprocess.run(['/usr/bin/ditto','--qtn',source,staged],check=True)
         copy_quarantine(source,staged)
@@ -129,6 +131,10 @@ def install(live,source,expected,stop):
     except Exception:
         shutil.rmtree(work,ignore_errors=True)
         raise
+    try:
+        mark_backup(live,candidate,current,release)
+    except Exception:
+        pass  # A failed housekeeping pass must never discard the new backup.
     return candidate
 
 

@@ -1,5 +1,7 @@
 # Invisible boundaries at EXCON 2025
 
+[0.9.12 spatial review](floor-912-review.html) · [Calibration and obstruction results](../SPATIAL.md) · [0.9.11 timing review](floor-911-review.html) · [0.9.10 group review](floor-910-review.html) · [0.9.8 crossing review](floor-98-review.html) · [Crowded crossings](../CORNERS.md) · [0.9.7 recovery review](floor-97-review.html) · [Recovery results](../RECOVERY.md) · [0.9.6 simulated overlap](floor-96-review.html) · [Accuracy and misses](../OVERLAP.md) · [Review the 0.9.5 map comparison](floor-95-review.html) · [Paired and simulated views](../MAP-PAIRS.md) · [Earlier map comparison](floor-review.html) · [Original method](FLOOR.md)
+
 [Compare individual crossings](review.html) · [Visual estimates](visual.csv) · [All tracker outputs](tracker-predictions.csv) · [Matched, missed and extra events](tracker-events.csv)
 
 **Steady reached 95.8% event F1 and 92% recall** on the cropped EXCON development footage. At ±0.8 seconds it matched 23 of 25 crossing times, with two misses and no extras. Classic matched 20 and added six extras. Steady was developed by inspecting errors on these same windows. The 25 visual marks include six uncertain times and have no independent human review. Use this as a development comparison. Performance at a new booth is unknown.

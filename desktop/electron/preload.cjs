@@ -11,5 +11,7 @@ contextBridge.exposeInMainWorld('counterDesktop',{
   github:(action,value='')=>ipcRenderer.invoke('github',action,value),
   onUpdateProgress:callback=>ipcRenderer.on('update-progress',(_event,percent)=>callback(percent)),
   update:hash=>ipcRenderer.invoke('update',hash),
+  startup:value=>ipcRenderer.invoke('startup',value),
+  staff:request=>ipcRenderer.invoke('staff-review',request),
   save:report=>ipcRenderer.invoke('save',report)
 });

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>People Counter</title><link rel="stylesheet" href="/panel.css"><script defer src="/panel.js"></script></head>
+<title>People Counter</title><link rel="stylesheet" href="/panel.css"><script defer src="/studio.js"></script><script defer src="/panel.js"></script></head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <symbol viewBox="0 0 24 24" id="vid"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-3v10l-6-3"/></symbol>
@@ -20,6 +20,7 @@
 <div class="row"><h2 id="updateTitle">App updates</h2><button id="closeUpdate">Close</button></div>
 <p id="currentVersion"></p>
 <section id="releasePanel" hidden>
+<p class="note">Updates keep one previous managed version. Older verified copies can be removed automatically. Event history stays on this computer.</p>
 <div id="releaseCard" role="status" aria-live="polite">
   <strong id="releaseHeading">Checking update settings…</strong>
   <span id="releaseDetail"></span>
@@ -41,6 +42,279 @@
 <p class="note">These test builds lack a publisher signature. Verify the checksum independently before installing.</p>
 <button id="chooseUpdate" class="action">Choose update file</button></details>
 <p role="status" id="updateStatus"></p></dialog>
+<nav id="workNav" hidden aria-label="Workspace">
+  <button data-page="live">Live</button><button data-page="plan">Floor plan</button>
+  <button data-page="heatmaps">Heatmaps</button><button data-page="insights">Analytics</button><button data-page="events">Events</button>
+  <button data-page="checks">Cameras</button><button data-page="stations">Stations</button><button data-page="prefs">Settings</button>
+  <button id="setupGuide" aria-haspopup="dialog">Setup guide</button>
+  <span id="eventPill"></span>
+  <span id="staffMode" hidden></span>
+  <button id="resumeTeam" hidden>Resume auto-exclusion</button>
+  <button id="forgetStaff" hidden>Clear face samples</button>
+</nav>
+<dialog id="setupDialog" aria-labelledby="setupTitle">
+  <div class="row"><h2 id="setupTitle">Set up your booth</h2><button id="closeSetup">Close</button></div>
+  <p id="guideProgress" class="note"></p>
+  <ol id="guideSteps"></ol>
+  <p class="note">Choose a step to open its controls. Check both directions with a separate observer before opening.</p>
+</dialog>
+<div id="mapPausedAlert" hidden role="status"></div>
+<div id="viewAlert" hidden role="status"></div>
+<div id="dailyBanner" hidden>
+  <div><strong id="dailyState" role="status"></strong><span id="dailyNote"></span></div>
+  <button id="dailyStop">Stop for today</button>
+  <button id="dailyOff">Disable daily startup</button>
+</div>
+<div id="study" hidden>
+  <div class="workHeader">
+    <div><small id="workCaption"></small><h1 id="workTitle"></h1></div>
+    <div class="actions"><button id="wideMode">Presentation</button><button id="runMap" class="action">Start map counting</button></div>
+  </div>
+  <div id="workMessage" role="status" aria-live="polite"></div>
+  <div id="workStats" class="metricGrid"></div>
+  <section data-view="heatmaps" id="heatWorkspace">
+    <div class="row" id="heatFilter">
+      <div id="heatTabs" role="group" aria-label="Heatmap view">
+        <button data-heat="all" aria-pressed="true">Overview</button>
+        <button data-heat="traffic">Traffic</button><button data-heat="dwell">Dwell</button>
+        <button data-heat="flow">Movement</button><button data-heat="quiet">Low activity</button>
+      </div>
+      <div class="actions">
+        <label>Display<select id="heatStyle"><option value="areas">Smooth areas</option><option value="cells">Recorded cells</option></select></label>
+        <label>Day<select id="heatDay"></select></label>
+        <label>Compare with<select id="heatCompare"></select></label>
+      </div>
+    </div>
+    <div class="surface" id="heatPlayback">
+      <div class="row">
+        <div><strong id="heatTotals"></strong><small id="heatTime"></small></div>
+        <div class="actions"><button id="heatReset">Whole period</button><button id="heatPlay">Play intervals</button></div>
+      </div>
+      <input id="heatSlider" type="range" min="0" value="0" aria-label="Recorded quarter-hour"/>
+    </div>
+    <div id="heatBoard"></div>
+    <p id="heatExplain"></p>
+  </section>
+  <section data-view="plan insights" id="floorView">
+    <div class="surface">
+      <div class="row"><h2 id="planTitle">Booth floor</h2>
+        <div class="actions"><select id="layer" aria-label="Floor overlay">
+          <option value="coverage">Camera coverage</option><option value="edges">Boundary coverage</option><option value="dots">Live positions</option>
+          <option value="traffic">Foot traffic</option><option value="dwell">Dwell time</option>
+          <option value="flow">Movement</option><option value="quiet">Low activity</option>
+        </select><button id="fitMap">Expand</button></div>
+      </div>
+      <canvas id="room" width="1300" height="760" aria-label="Booth floor with projected camera coverage and anonymous foot positions"></canvas>
+      <div id="venuelegend"></div>
+      <div id="timeline" hidden><div class="actions"><button id="replay">Play intervals</button><input id="moment" type="range" min="0" max="0" value="0" aria-label="15-minute replay"><span id="clockLabel"></span></div></div>
+      <div id="edgeCheck" hidden>
+        <div class="actions">
+          <label>Use<select id="edgeSource"><option value="ready">Ready cameras</option><option value="mapped">All mapped cameras</option></select></label>
+          <label>Simulate offline<select id="edgeOmit"></select></label>
+          <label>Inspect<select id="edgePick"></select></label>
+        </div>
+        <div id="edgeStats"></div>
+        <small id="edgeDetail"></small>
+      </div>
+      <small id="mapNote"></small>
+      <div id="timingCard" hidden>
+        <div class="row"><h3>Camera timing</h3><small id="timingWindow"></small></div>
+        <div id="timingStats"></div>
+        <small id="timingHint"></small>
+        <div id="spatialCard" hidden>
+          <div class="row"><h3>Floor alignment</h3><small id="joinedTracks"></small></div>
+          <div id="spatialRows"></div>
+          <small id="spatialHint"></small>
+        </div>
+      </div>
+      <div id="recoverBox" data-view="plan">
+        <label class="tick"><input type="checkbox" id="recover"> Overlap recovery · Experimental</label>
+        <small id="recoveryNote"></small>
+      </div>
+    </div>
+    <div data-view="plan" class="surface">
+      <h2>Design your floor</h2><p>Start with the booth dimensions in metres. Match four or five floor details on a camera and this plan.</p>
+      <div class="fields"><label>Width<input type="number" id="floorWidth" min="1.5" max="50" step="0.001"></label><label>Depth<input type="number" id="floorDepth" min="1.5" max="50" step="0.001"></label></div>
+      <div class="actions"><button id="resizeRoom">Save size</button><button id="exampleRoom">New L-shaped booth</button><label class="fileBtn">Import floor image<input type="file" id="floorImage" accept="image/jpeg,image/png"></label><button id="clearImage" hidden>Remove image</button></div>
+      <small>Use a top-down PNG or JPEG cropped to the booth edges. The plan stays on this computer.</small>
+      <hr><h3>Camera positions</h3><small>Match floor points for counting. Place an optional pin to remember the mount.</small><div id="mapCameras"></div>
+      <div id="shapeTools"><hr><h3>Draw a boundary</h3>
+        <label>Area type<select id="areaType"><option value="boundary">Booth perimeter</option><option value="product">Product display</option><option value="staff">Staff-only zone</option></select></label>
+        <label id="areaNameWrap" hidden>Name<input id="venueareaName" maxlength="40" placeholder="Open C display"></label>
+        <button id="drawShape">Draw on plan</button>
+        <div id="zones"></div>
+      </div>
+      <div id="planEdit" hidden><hr><p id="planStep"></p>
+        <div class="actions"><button id="venueundoPlan">Undo plan point</button><button id="undoCam">Undo camera point</button>
+        <button id="cancelPlan">Cancel</button><button id="saveShape" class="action">Save shape</button></div>
+      </div>
+    </div>
+    <div data-view="insights" class="surface"><h2>Visitor engagement</h2>
+      <label>Filter by day<select id="dayPick"></select></label>
+      <div id="conversion" class="metricList"></div>
+      <p>Capture is estimated from entries and observed outside passes. Short stays and engagement use completed visits. Lost tracks can shorten visits.</p>
+      <hr><h3>Display interest</h3><div id="interest"></div></div>
+  </section>
+  <section data-view="plan" class="surface">
+    <div class="row"><h2>Validate your counts</h2><button id="exportChecks">Save checks CSV</button></div>
+    <p>Have an observer count crossings without seeing the app’s predictions. Use one tap per group crossing together. For a staff check, space crossings at least three seconds apart. Checks end after ten minutes.</p>
+    <div class="actions"><label>Walk test<select id="checkType">
+      <option value="mixed">Mixed traffic</option><option value="overlap">Camera overlap</option><option value="groups">Groups of 3+</option><option value="turns">Stops and turns</option>
+      <option value="opposing">Opposing traffic</option><option value="staff">Staff re-entry</option><option value="empty">Empty perimeter</option>
+    </select></label><button class="action" id="testMap">Start manual check</button><span id="walkHint"></span></div>
+    <p>Map totals pause during a check. Individual camera counts continue. The app matches each tap to at most one crossing in the same direction within 1.25 seconds.</p>
+    <div id="trialStatus" role="status"></div>
+    <div id="testResult"></div><div id="checkDetails"></div><div id="staffResult"></div><p id="trialWarning"></p>
+    <details id="checkArchive"><summary>Recent checks</summary><div id="pastChecks"></div></details>
+    <dialog id="observer" aria-labelledby="observerHeading" aria-describedby="tallyHelp">
+      <div class="row"><h2 id="observerHeading">Observer tally</h2><b id="timeLeft"></b></div>
+      <p id="trialContext"></p>
+      <p id="tallyHelp">Count only people crossing the line. Press 2–5 for the next group, then choose a direction. The group size resets after each tap.</p>
+      <div id="groupButtons" role="group" aria-label="People crossing together">
+        <span>Next tap</span>
+        <button data-size="1" aria-pressed="true">1</button><button data-size="2">2</button>
+        <button data-size="3">3</button><button data-size="4">4</button><button data-size="5">5</button>
+      </div>
+      <div id="taps">
+        <button id="tapIn"><span>Visitor in <kbd>A</kbd></span><b>0</b></button>
+        <button id="tapOut"><span>Visitor out <kbd>S</kbd></span><b>0</b></button>
+        <button id="tapStaffIn"><span>Staff in <kbd>K</kbd></span><b>0</b></button>
+        <button id="tapStaffOut"><span>Staff out <kbd>L</kbd></span><b>0</b></button>
+      </div>
+      <div class="row"><button id="undoTap">Undo last tap</button><span id="tapCount" role="status"></span>
+        <button class="action" id="finishTrial">Finish check</button></div>
+      <p id="tallyError" role="alert" class="warning"></p>
+      <small>Map totals paused · Individual cameras still counting · Only the check summary is saved</small>
+    </dialog>
+  </section>
+  <section data-view="insights events" class="surface">
+    <div class="row"><h2>Traffic over time</h2><div class="actions"><select id="chartStep" aria-label="Report interval"><option value="15">15 minutes</option><option value="60">Hourly</option><option value="1440">Daily</option></select><button id="reloadHistory">Refresh</button></div></div>
+    <div id="barChart"></div>
+    <small>Teal indicates entries. Indigo indicates exits. Hover or focus each interval for totals. Only recorded intervals are shown.</small>
+    <div class="actions" id="eventExports"><button data-export="pdf">Daily PDF</button><button data-export="xlsx">Excel workbook</button><button data-export="csv">CSV</button></div>
+  </section>
+  <section data-view="insights" class="surface">
+    <h2>Correct staff crossings</h2>
+    <p>Move confirmed crossings between visitor and staff totals. Choose a recorded interval and check the direction first. Dwell, heatmaps and individual camera records stay unchanged.</p>
+    <div class="actions"><label>15-minute interval<select id="correctSlot"></select></label><span id="correctCounts"></span></div>
+    <div class="actions"><button id="staffIn">Move entry to staff</button><button id="staffOut">Move exit to staff</button>
+      <button id="restoreIn">Undo staff entry</button><button id="restoreOut">Undo staff exit</button></div>
+    <div id="restoreAuto" hidden>
+      <h3>Automatic exclusions</h3><p id="autoCounts"></p>
+      <div class="actions"><button id="guestIn">Restore visitor entry</button><button id="guestOut">Restore visitor exit</button>
+        <button id="redoIn">Undo entry restore</button><button id="redoOut">Undo exit restore</button></div>
+    </div>
+  </section>
+  <section data-view="events" class="split">
+    <div class="surface"><h2>Event library</h2>
+      <div id="eventList"></div><hr>
+      <div class="actions"><button id="newEvent" class="action">New event</button><button id="copyEvent">Duplicate setup</button>
+      <button id="backupEvent">Back up setup</button><label class="fileBtn">Restore setup<input id="restoreEvent" type="file" accept=".json"></label></div>
+      <div class="actions"><button id="archiveEvent" class="action">Back up event &amp; history</button>
+      <label class="fileBtn">Restore event copy<input id="loadArchive" type="file" accept=".json"></label></div>
+      <small>Event copies include minute counts, corrections, checks, heatmaps and the floor plan. Restore creates a separate event. Verify camera slots and links. Team samples and approvals stay on this computer.</small>
+      <hr><h3>Daily reports</h3>
+      <div id="dayReports"></div>
+      <small>PDFs are prepared locally after closing or midnight. Reopen to catch up. Corrections refresh the report.</small>
+      <div id="dailySetup" hidden>
+        <hr><h2>Daily startup</h2>
+        <p>Start all mapped webcams, count booth visits and exclude enrolled staff together. At closing, stop the cameras and lock staff samples.</p>
+        <p id="dailyPlan"></p>
+        <div id="dailyCameras"></div>
+        <button id="dailyEnable" class="action">Enable daily startup</button>
+        <small id="dailyHelp" role="status"></small>
+        <p>Keep this computer awake, signed in and the app open. Reopening during a shift resumes monitoring. Face matching includes visitors. Use only with everyone’s permission and supervision.</p>
+        <div id="dailyRecent"></div>
+      </div>
+      <hr><h3>Compare periods</h3><div class="fields">
+        <label>Current event<select id="periodA"></select></label>
+        <label>Compare with<select id="versus" aria-label="Compare with event"></select></label>
+      </div><label id="periodBLabel" hidden>Comparison period<select id="periodB"></select></label><div id="compareResult"></div>
+    </div>
+    <div class="surface"><h2>Event details</h2>
+      <div class="fields"><label>Event name<input id="showName" maxlength="55"></label><label>Report brand<input id="brandText" maxlength="55"></label></div>
+      <div class="fields"><label>Short stay below (s)<input id="shortVisit" type="number" min="0" max="7200"></label><label>Engaged from (s)<input id="engaged" type="number" min="1" max="7200"></label></div>
+      <h3>Count these cameras</h3><div id="assign"></div>
+      <label class="tick"><input id="timed" type="checkbox">Use event hours (local time)</label>
+      <div id="venuedates" hidden><div class="fields"><label>First day<input type="date" id="begins"></label><label>Last day<input type="date" id="ends"></label></div><div id="windows"></div><button id="copyDay">Copy first selected day’s times to all selected days</button></div>
+      <p>Choose the days you want to count. Closing earlier than opening runs overnight. Save before enabling daily startup.</p>
+      <button id="saveEvent" class="action">Save details</button>
+    </div>
+  </section>
+  <section data-view="checks">
+    <div class="surface"><div class="row"><h2>Pre-show check</h2><button id="recheck">Refresh devices</button></div>
+      <div id="preflight"></div><small>Live throughput is an estimate from decoded frames. The app cannot determine USB bus capacity, furniture occlusion or remaining hardware headroom.</small>
+    </div>
+    <div class="surface"><h2>Camera processing</h2><div id="processorRows"></div></div>
+  </section>
+  <section data-view="stations" id="stationPanel">
+    <div class="row">
+      <p>Local only · No remote connection or video sharing</p>
+      <div class="actions"><button id="stationSave">Save local snapshot</button>
+        <label class="fileBtn">Load snapshot<input id="stationLoad" type="file" accept=".json"></label>
+        <button id="demoStations">Try simulated stations</button>
+      </div>
+    </div>
+    <div id="stationCards" aria-label="Select a station"></div>
+    <div class="surface">
+      <div class="row"><div><h2 id="stationTitle"></h2><small id="stationWhen"></small></div>
+        <div id="simCommands" class="actions" hidden>
+          <button id="simToggle" class="action"></button><button id="simCable"></button>
+        </div>
+      </div>
+      <div id="stationAlerts" role="status"></div>
+      <div id="stationMetrics"></div>
+      <h3>Camera status</h3><div id="stationCameras"></div>
+      <h3>Traffic by quarter hour</h3><small>Entries in teal and exits in blue. Select an interval to inspect the totals.</small>
+      <div id="stationChart"></div><div id="stationReadout"></div>
+    </div>
+    <p>Imported counts are read-only, time-stamped copies. They cannot show current connectivity or accept commands. Simulations run locally with generated counts and a faster clock. They never open a camera or change event history.</p>
+  </section>
+  <section data-view="prefs" class="split">
+    <div class="surface"><h2>Workspace</h2>
+      <label>Theme<select id="appearance"><option value="light">Light</option><option value="dark">Dark</option><option value="system">Use system</option></select></label>
+      <label>Live preview columns<select id="tileCount"><option value="auto">Automatic</option><option value="1">One</option><option value="2">Two</option><option value="3">Three</option></select></label>
+      <label id="loginRow" class="tick" hidden><input type="checkbox" id="atLogin">Open the app at Windows sign-in</label>
+      <hr><h3>Staff matching <small>Experimental</small></h3>
+      <div id="storageCheck" hidden>
+        <button id="probeStorage">Test protected storage</button>
+        <small id="storageResult" role="status"></small>
+      </div>
+      <p id="reviewHelp">For supervised trials only. Comparisons include visitors on all mapped cameras. Get everyone’s permission first. Start map counting and centre one employee alone, facing the camera close up. Whole tradeshow enrollment can be done before opening.</p>
+      <div id="faceTools" hidden>
+        <div class="fields"><label>Enrollment camera<select id="sampleCamera"></select></label>
+          <label>Keep samples for<select id="sampleHours"><option value="2">2 hours</option><option value="8">8 hours</option><option value="12">12 hours</option><option id="wholeOption" value="whole">Whole tradeshow</option></select></label></div>
+        <div id="showRetention" hidden>
+          <label>Delete enrollment at local time<input id="sampleEnd" type="datetime-local"></label>
+          <p id="storageNotice"></p>
+          <div id="savedTeam" hidden>
+            <div class="actions"><label>Saved sample<select id="savedSample"></select></label>
+            <button id="deleteSample">Remove selected</button><button id="deleteTeam">Delete all</button></div>
+            <small>Keep track of the sample numbers for your team. Removing a sample stops matching. Counts stay in Analytics.</small>
+          </div>
+        </div>
+        <canvas id="facePreview" hidden aria-label="Selected live enrollment camera"></canvas>
+        <div class="actions" id="matchActions"><button id="enrollStaff">Add face sample</button><button id="compareStaff">Review only</button>
+          <button id="automaticStaff" class="action">Auto-exclude staff</button><button id="stopReview" hidden>Pause comparisons</button></div>
+        <strong id="faceStatus" role="status"></strong>
+        <p id="staffConflict" class="warning" hidden>Remove staff-only zones and turn off the shirt filter before automatic exclusion.</p>
+        <p><b>Auto-exclude</b> moves repeated matches to staff totals on the floor plan. Hidden faces can be missed and visitors may be excluded in error. Correct either in Analytics.</p>
+        <p><b>Review only</b> outlines possible matches in purple. Click a dot in Live positions to mark it as staff.</p>
+        <p id="shortSession">Short sessions stay in memory. The timer starts with the first sample. Pausing the map, closing event hours, stopping a mapped camera or quitting clears them.</p>
+      </div>
+      <hr><h3>Other staff controls</h3><p>Click any live dot to mark or unmark staff. A mark ends when that temporary track is lost. Use Analytics to correct past crossings.</p>
+      <label class="tick"><input type="checkbox" id="uniform">Experimental shirt colour filter</label>
+      <label>Distinct uniform colour<input type="color" id="shirt" value="#db278d"></label>
+      <p>This can misclassify visitors wearing the same colour. Check it before relying on staff totals.</p>
+      <button id="saveStaff">Save staff settings</button>
+    </div>
+    <div class="surface"><h2>Station overview</h2><p>Remote access and preview are off. This local view can compare manually imported counts from other computers. Snapshots never provide live status or controls.</p>
+      <div id="stations"></div>
+      <button id="toStations">Open Stations</button>
+      <hr><h3>Privacy</h3><p>Matching starts off. Whole tradeshow saves protected samples locally until the selected end. Other sessions stay in memory. Map positions are temporary. The app saves totals, grid activity, settings, imported floor plans and manual check results locally. It never saves camera images or exports face samples.</p>
+    </div>
+  </section>
+</div>
 <section class="pageTitle"><div><h1 id="heading">Monitor</h1><p id="boothHelp" hidden>Select one or more connected cameras to monitor together.</p></div>
 <div id="batch" hidden><button id="quickAlign" hidden aria-controls="alignTool">Align cameras</button><button id="refreshDevices"><svg><use href="#sync"/></svg>Refresh</button>
 <button id="stopGroup" hidden>Stop all</button>

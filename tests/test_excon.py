@@ -89,3 +89,40 @@ class ExconTest(unittest.TestCase):
         for tol, expected in [('0.8', (23,2,0)), ('0.4', (18,7,5))]:
             labels = [r[-1] for r in results['steady'][tol] if r[1] == 'crop']
             self.assertEqual(tuple(labels.count(k) for k in ('matched','miss','extra')), expected)
+
+    def test_map_replay_matches_the_timestamps_and_fixed_visual_marks(self):
+        import benchmark_floor as floor
+        self.assertEqual(floor.review('912'),(bench.BENCH/'floor-912-review.html').read_text(encoding='utf-8'))
+        self.assertEqual(floor.review('911'),(bench.BENCH/'floor-911-review.html').read_text(encoding='utf-8'))
+        self.assertEqual(floor.review('910'),(bench.BENCH/'floor-910-review.html').read_text(encoding='utf-8'))
+        self.assertEqual(floor.review('98'),(bench.BENCH/'floor-98-review.html').read_text(encoding='utf-8'))
+        self.assertEqual(floor.review('97'),(bench.BENCH/'floor-97-review.html').read_text(encoding='utf-8'))
+        self.assertEqual(floor.review('96'),(bench.BENCH/'floor-96-review.html').read_text(encoding='utf-8'))
+        self.assertEqual(floor.review(True),(bench.BENCH/'floor-95-review.html').read_text(encoding='utf-8'))
+        self.assertEqual(floor.review(),(bench.BENCH/'floor-review.html').read_text(encoding='utf-8'))
+        for label,expected in [('93',[(80,20,27),(82,18,40),(79,21,40)]),
+                               ('94',[(84,16,21),(83,17,32),(78,22,32)]),
+                               ('95',[(84,16,21),(83,17,26),(78,22,28)]),
+                               ('96',[(84,16,21),(89,11,16),(82,18,24)]),
+                               ('97',[(84,16,21),(90,10,16),(82,18,24)]),
+                               ('98-standard',[(84,16,21),(89,11,15),(82,18,24)]),
+                               ('98',[(84,16,21),(90,10,15),(82,18,24)]),
+                               ('910-standard',[(84,16,21),(90,10,13),(85,15,16)]),
+                               ('910',[(84,16,21),(91,9,13),(85,15,16)]),
+                               ('911-standard',[(84,16,21),(90,10,13),(88,12,13)]),
+                               ('911',[(84,16,21),(91,9,13),(88,12,13)]),
+                               ('912-standard',[(84,16,21),(90,10,13),(94,6,8)]),
+                               ('912',[(84,16,21),(91,9,13),(94,6,8)])]:
+            with (bench.BENCH/f'floor-{label}.csv').open() as file:
+                rows=list(csv.DictReader(file))
+            for r in rows:
+                for k in ('visual','model'):
+                    frame=r[k+'_frame']
+                    seconds=f'{int(frame)/bench.FPS:.3f}' if frame else ''
+                    self.assertEqual(r[k+'_seconds'],seconds)
+            def group(case):
+                return [{k:v for k,v in r.items() if k!='case'} for r in rows if r['case']==case]
+            self.assertEqual(group('single'),group('identical'))
+            for case,stats in zip(('single','staggered','partial'),expected):
+                self.assertEqual(tuple(sum(r['result']==s for r in group(case))
+                                       for s in ('matched','miss','extra')),stats)

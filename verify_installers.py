@@ -21,6 +21,10 @@ def manifest(data):
         if name.endswith(('.webm','.sqlite3','.mpg','.onnx')):
             raise ValueError('Unexpected recording or local data '+name)
         entries[name] = h
+    for name in ('STUDIO.md','SOURCES.md'):
+        assert entries[name]==digest(ROOT/name)
+    for name in ('haarcascade_frontalface_default.xml','haarcascade_eye.xml'):
+        assert 'packages/cv2/data/'+name in entries
     for module in MODULES:
         assert digest(ROOT/(module+'.py')) == entries['app/'+module+'.py']
     for name in ('entry.py','port-busy.html'):
@@ -51,7 +55,8 @@ def windows(stage):
     for name in ELECTRON_FILES:
         verify(stage/'resources/app'/name,digest(HERE/'electron'/name))
     package=json.loads((stage/'resources/app/package.json').read_text())
-    assert digest(HERE/'github_updates.py')==package['payload']['github_updates.py']
+    for name in ('github_updates.py','housekeeping.py'):
+        assert digest(HERE/name)==package['payload'][name]
     assert package['version']==VERSION and package['desktopProtocol']==2
     assert package['payload']=={p.relative_to(stage/'app').as_posix():digest(p)
                                 for p in (stage/'app').rglob('*') if p.is_file()}
@@ -75,7 +80,8 @@ def mac():
         for n in ('MacOS/PeopleCounter','Resources/engine/bin/python3.12'):
             assert (z.getinfo(prefix+n).external_attr>>16)&0o111
         entries = manifest(z.read(prefix+'Resources/SHA256SUMS'))
-        assert entries['app/github_updates.py']==digest(HERE/'github_updates.py')
+        for name in ('github_updates.py','housekeeping.py'):
+            assert entries['app/'+name]==digest(HERE/name)
         assert entries['app/mac_update.py']==digest(HERE/'mac_update.py')
         for name, sha in entries.items():
             assert hashlib.sha256(z.read(prefix+'Resources/'+name)).hexdigest()==sha,name

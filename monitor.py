@@ -358,6 +358,22 @@ class Display:
                     continue
                 if kind=='mouse' and len(payload)==4 and all(type(x) in (float,int) and 0<=x<=1 for x in payload):
                     command(slot,run,('mouse',payload))
+                elif (kind in ('enroll','compare','automatic') and 1<=len(payload)<=2
+                      and type(payload[0])==int and payload[0]>0 and
+                      (len(payload)==1 or kind=='enroll' and type(payload[1])==int and payload[1] in (2,8,12))):
+                    command(slot,run,(kind,*payload))
+                elif (kind=='storage-check' and slot==0 and len(payload)==1
+                      and type(payload[0])==int and payload[0]>0):
+                    command(slot,run,(kind,*payload))
+                elif (kind=='daily-enable' and slot==0 and len(payload)==3 and type(payload[0])==int
+                      and payload[0]>0 and isinstance(payload[1],str) and len(payload[1])==64
+                      and isinstance(payload[2],str) and 0<len(payload[2])<=330):
+                    command(slot,run,(kind,*payload))
+                elif (kind in ('show-enroll','show-automatic','show-compare','show-delete')
+                      and len(payload)==2 and all(type(n)==int for n in payload)
+                      and payload[0]>0 and (kind=='show-delete' and slot==0 and 0<=payload[1]<2**53
+                      or kind!='show-delete' and slot>0 and 0<payload[1]<2**38)):
+                    command(slot,run,(kind,*payload))
                 elif kind=='key' and len(payload)==1 and payload[0] in (8,13,27,99,110,112,114,127):
                     command(slot,run,('key',payload[0]))
             except (ValueError,TypeError,OverflowError):

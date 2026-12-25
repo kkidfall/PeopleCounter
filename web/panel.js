@@ -368,12 +368,13 @@ async function refresh() {
     const other=data.active && !here;
     el('fleet').hidden=!data.mode;
     boothView(data);
+    window.studio?.update(data);
     el('desktop').hidden=!data.desktop;
     el('switch').hidden=!data.boothSwitch;
     el('switch').textContent=booths?'Single camera & demo':'Booth cameras';
     el('heading').textContent=booths?'Camera monitor':data.mode?'Station overview':data.demoScene?'Demo monitor':'Camera monitor';
     el('boothHelp').hidden=!(booths && data.boothSwitch);
-    el('switch').disabled=busy || !!data.active || data.locations.some(p=>p.entered!=null);
+    el('switch').disabled=busy || !!data.venue?.daily?.armed || !!data.active || data.locations.some(p=>p.entered!=null);
     el('single').hidden=(!!data.mode && !data.canAddCamera) || !!data.demoOnly;
     el('chooseLocation').hidden=!!data.mode;
     if(data.devicePicker&&booths)el('single').hidden=!(devices||[]).some(d=>!d.profile);
@@ -1126,6 +1127,13 @@ function toolsView(data,profile) {
   }
   qualityView(data.quality,profile,data.schedule);
   hoursView(data.schedule,profile);
+  if(data.venue?.daily?.armed){
+    el('armHours').disabled=true;
+    el('hoursStatus').textContent='Daily startup controls these cameras. Use Events to change the saved schedule.';
+    el('toggle').textContent=active?'Stop booth for today':'Daily startup enabled';
+    if(!active)el('toggle').disabled=true;
+    el('applyQuality').disabled=true;
+  }
   alignmentView(data.alignment,data.locations);
 }
 
@@ -1183,7 +1191,7 @@ function drawInventory(){
     'Select one or more connected cameras to monitor together.';
   el('stopGroup').hidden=!booths||!running.length;
   el('refreshDevices').disabled=scanning||busy;
-  el('startGroup').disabled=busy||scanning||!picks.size||picks.size>8;
+  el('startGroup').disabled=!!currentData?.venue?.daily?.armed||busy||scanning||!picks.size||picks.size>8;
   el('startGroup').querySelector('span').textContent=picks.size?'Start selected ('+picks.size+')':'Start selected';
   el('pickAll').disabled=busy||scanning||!available.length;
   el('pickAll').textContent=available.length&&picks.size===available.length?'Clear selection':'Select all';
@@ -1249,6 +1257,7 @@ el('startGroup').onclick=()=>{
 };
 el('stopGroup').onclick=async()=>{
   if(busy||!confirm('Stop every running booth camera?'))return;
+  if(currentData.venue?.daily?.armed)return command('/venue',{action:'daily-stop',event:currentData.venue.event,revision:currentData.venue.revision});
   busy=true;clearTimeout(polling);++version;
   const errors=[];
   for(const p of currentData.locations.filter(p=>p.run&&p.status!=='Stopping')){
@@ -1555,8 +1564,10 @@ function updateScreens(data){
     v.model.title=v.model.textContent;
     v.counts.textContent='In '+(p.entered??0)+'   Out '+(p.departed??0);
     v.stop.disabled=busy||p.status==='Stopping';
-    v.stop.setAttribute('aria-label','Stop '+p.name);
+    v.stop.textContent=data.venue?.daily?.armed?'Stop booth for today':'Stop';
+    v.stop.setAttribute('aria-label',data.venue?.daily?.armed?'Stop booth for today':'Stop '+p.name);
     v.tile.classList.toggle('chosen',slot===locationId);
+    v.tile.classList.toggle('placingView',slot===data.venue?.mark?.camera);
     const stale=performance.now()-v.last>4000;
     if(stale&&v.last)clearScreen(v);
     v.status.textContent=v.last?'Live':p.status==='Starting'?'Starting…':'Waiting for video';
@@ -1586,6 +1597,7 @@ async function receiveFrame({slot,run,jpeg,labels}){
       const ctx=canvas.getContext('2d');
       ctx.drawImage(image,0,0);
       v.last=performance.now();v.status.textContent='Live';
+      window.studio?.preview(v);
       showBadges(v,labels);
     }finally{image.close();}
   }catch{el('error').textContent='A preview could not be displayed. Check the camera and restart that feed.';}

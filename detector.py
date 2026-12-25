@@ -28,11 +28,20 @@ def boxes(rows, width, height, minimum=.55, maximum=None):
             yield left, top, right, bottom
 
 
-def load():
+def load(processor="CPU"):
     verify()
     import openvino as ov
     import cv2
-    net = ov.Core().compile_model(str(MODEL.with_suffix('.xml')), 'CPU')
+    core=ov.Core()
+    available=core.available_devices
+    chosen='GPU' if processor in ('AUTO','GPU') and any(d.split('.')[0]=='GPU' for d in available) else 'CPU'
+    try:
+        net=core.compile_model(str(MODEL.with_suffix('.xml')),chosen)
+    except RuntimeError:
+        if chosen=='CPU':
+            raise
+        chosen='CPU'
+        net=core.compile_model(str(MODEL.with_suffix('.xml')),chosen)
 
     def infer(frame):
         blob = cv2.dnn.blobFromImage(frame, size=(544, 320))
@@ -47,6 +56,8 @@ def load():
         return list(boxes(*args)),list(boxes(*args,minimum=.15,maximum=.55))
 
     detect.bands=bands
+    detect.processor=chosen
+    detect.available=available
 
     return detect
 
@@ -196,3 +207,24 @@ def analyse(detect,frame,view,analysis='standard',region=None,overlap=False,trac
     if weak:
         weak=merge_views(strong,weak)[len(strong):]
     return strong,weak
+
+
+def crowded_pass(detect,view,boxes):
+    """One contextual rescan around a cluster of small bodies. Require neighbouring support."""
+    h,w=view.shape[:2]
+    candidates=[b for b in boxes if b[3]-b[1]<h*.37]
+    if len(candidates)<2:
+        return boxes
+    def neighbours(b):
+        l,t,r,y=b
+        return [p for p in candidates if abs((p[0]+p[2]-l-r)/2)<y-t and abs(p[3]-y)<.55*(y-t)]
+    cluster=max(map(neighbours,candidates),key=len)
+    if len(cluster)<2:
+        return boxes
+    x=sum((b[0]+b[2])//2 for b in cluster)//len(cluster)
+    y=sum((b[1]+b[3])//2 for b in cluster)//len(cluster)
+    radius=max(110,max(b[3]-b[1] for b in cluster))
+    crop=(max(0,x-radius*2),max(0,y-radius),min(w,x+radius*2),min(h,y+radius))
+    extra=tile_boxes(detect,view,crop,(0,0,w,h))
+    merged=merge_views(boxes,extra)
+    return supported_splits(boxes,extra,merged[len(boxes):])

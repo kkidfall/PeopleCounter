@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 def resources():
-    for file in ('index.html', 'panel.css', 'panel.js'):
+    for file in ('index.html', 'panel.css', 'panel.js', 'studio.js'):
         yield ROOT / 'web' / file, 'web'
     for ext in detector.DIGESTS:
         yield detector.MODEL.with_suffix(ext), 'models'

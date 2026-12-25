@@ -23,6 +23,7 @@ section,.review,footer{margin-top:1rem}
 .comparison span{font-size:.9rem}
 select,button{font:inherit;color:#143f45;background:white;border:1px solid #b7cbca;border-radius:7px;padding:.4rem .65rem;cursor:pointer}
 label{display:grid;font-size:.85rem;gap:.2rem}
+[hidden]{display:none!important}
 button:hover,button:focus-visible{background:#e1f4ef}
 table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right;font-size:.9rem}
 td,th{padding:.45rem .6rem;border-bottom:1px solid #e2eae9}
@@ -45,13 +46,14 @@ footer{font-size:.86rem}a{color:#00635a}
 </style>
 <main>
 <header>
-<div><small>EXCON 2025 &nbsp; / &nbsp; SINGLE CAMERA</small><h1>Booth crossing review</h1></div>
+<div><small id="tag">EXCON 2025 &nbsp; / &nbsp; SINGLE CAMERA</small><h1>Booth crossing review</h1></div>
 <div class="filters">
-<label>Detection area<select id="mode"><option value="crop">Booth crop</option><option value="full">Full frame</option></select></label>
+<label><span id="caseLabel">Detection area</span><select id="mode"><option value="crop">Booth crop</option><option value="full">Full frame</option></select></label>
+<label id="offsetChoice" hidden>Sampling offset<select id="phase"><option value="all">All four passes</option><option value="0">Frame 0</option><option value="1">Frame 1</option><option value="2">Frame 2</option><option value="3">Frame 3</option></select></label>
 <label>Timing allowance<select id="tol"><option value="0.8">±0.8 seconds</option><option value="0.4">±0.4 seconds</option></select></label>
 </div>
 </header>
-<p>Each row tests one invisible boundary. The aisle zones simulate walk-through booths. All footage is real. The reference is an assistant’s visual estimate, pending independent review.</p>
+<p id="method">Each row tests one invisible boundary. The aisle zones simulate walk-through booths. All footage is real. The reference is an assistant’s visual estimate, pending independent review.</p>
 <div class="comparison" id="comparison" aria-label="Choose a tracker for the breakdown"></div>
 <section>
 <h2 id="breakdown"></h2>
@@ -79,15 +81,16 @@ footer{font-size:.86rem}a{color:#00635a}
 </section>
 <section>
 <h2>Crossing times in seconds</h2>
+<p hidden id="offsetHelp">Each offset starts a fresh replay at a different frame. A crossing can appear once per pass.</p>
 <table aria-label="Event timestamps">
-<thead><tr><th>Direction</th><th>Visual</th><th>App</th><th>Result</th></tr></thead>
+<thead><tr><th hidden id="offsetTitle">Offset</th><th>Direction</th><th>Visual</th><th>App</th><th>Result</th></tr></thead>
 <tbody id="events"></tbody>
 </table>
 <p>* Estimated through an obstruction. Matches use each timestamp once within the same window and direction. Nearby people can be confused.</p>
 </section>
 </div>
 <footer>
-Local playback uses the original WebM files. For precise timings and separate foot position tests use <a href="tracker-events.csv">the frame log</a>. Browser seeking can differ by a frame.
+Local playback uses the original WebM files. <span id="logs">For precise timings and separate foot position tests use <a href="tracker-events.csv">the frame log</a>.</span> Browser seeking can differ by a frame.
 Video by Gpkp, EXCON 2025, Bangalore International Exhibition Centre (10, 15, 18), CC BY-SA 4.0. The overlay is added for review. See <a href="README.md">sources, license and method</a>.
 </footer>
 </main>
@@ -97,8 +100,30 @@ const data = /*EXCON_DATA*/;
 const byId = id => document.getElementById(id);
 const film = byId('film'), scrub = byId('scrub'), fps = data.fps;
 const names = ['Aisle · trio','Aisle · group of five','Outdoor booth · opening','Outdoor booth · closing','Indoor booth'];
-const trackers = {classic:'Before · Classic',steady:'After · Steady'};
-let tracker = 'steady', active = 4, scene = data.scenes[active], frame = scene.start;
+const versions = data.floor==='98'?['97','98']:data.floor==='97'?['96','97']:data.floor==='96'?['95','96']:data.floor==='95'?['94','95']:['93','94'];
+const versionLabel = key=>'0.9.'+key[1];
+const trackers = data.floor==='98'?{before:'Recovery on · 0.9.7',after:'Recovery on · 0.9.8'} : data.floor==='97'?{before:'Standard · 0.9.6',after:'Recovery on · 0.9.7'} : data.floor ? {before:'Before · '+versionLabel(versions[0]),after:'After · '+versionLabel(versions[1])} : {classic:'Before · Classic',steady:'After · Steady'};
+if (data.floor) {
+  document.title = 'EXCON 2025 · Floor map review';
+  byId('tag').textContent = 'EXCON 2025  /  FLOOR MAP REPLAY';
+  byId('method').textContent = 'One recorded view with simulated overlap. The four passes repeat the same 25 visual estimates at 7.5 updates per second. Six timestamps are uncertain. No independent human tally is available.';
+  byId('caseLabel').textContent='View setup';
+  byId('mode').replaceChildren(...[
+    ['staggered','Three · delayed'], ['partial','Three · partial overlap'],
+    ['identical','Three · identical'], ['single','One · original']
+  ].map(([value,label])=>new Option(label,value)));
+  byId('offsetChoice').hidden=byId('offsetTitle').hidden=byId('offsetHelp').hidden=false;
+  byId('logs').replaceChildren();
+  const links=versions.map(key=>['floor-'+key+'.csv',versionLabel(key)+' events']);
+  links.push([data.floor==='98'?'../CORNERS.md':data.floor==='97'?'../RECOVERY.md':data.floor==='96'?'../OVERLAP.md':data.floor==='95'?'../MAP-PAIRS.md':'FLOOR.md','Map method']);
+  for (const [file,label] of links) {
+    const link=document.createElement('a');
+    link.href=file;
+    link.textContent=label;
+    byId('logs').append(link,' · ');
+  }
+}
+let tracker = data.floor?'after':'steady', active = data.floor?3:4, scene = data.scenes[active], frame = scene.start;
 const time = n => (n/fps).toFixed(3);
 function draw(n) {
   frame = Math.min(scene.stop-1, Math.max(scene.start,n));
@@ -157,7 +182,9 @@ function totals(row, rows) {
   for (const v of measures(rows)) row.insertCell().textContent=v;
 }
 function render() {
-  const filtered = key => data.results[key][byId('tol').value].filter(r => r[1]===byId('mode').value);
+  const phase=byId('phase').value;
+  const filtered = key => data.results[key][byId('tol').value].filter(r =>
+    r[1]===byId('mode').value && (!data.floor || phase==='all' || r[6]===Number(phase)));
   byId('comparison').replaceChildren();
   for (const [key,label] of Object.entries(trackers)) {
     const [,,m,miss,extra,f1] = measures(filtered(key));
@@ -189,9 +216,10 @@ function render() {
   all.insertCell().textContent='All windows';
   totals(all,rows);
   const key = r => r[3] ?? r[4];
-  for (const [zone,,dir,visual,actual,status] of rows.filter(r=>r[0]===scene.name).sort((a,b)=>key(a)-key(b))) {
+  for (const [zone,,dir,visual,actual,status,offset] of rows.filter(r=>r[0]===scene.name).sort((a,b)=>key(a)-key(b))) {
     const ref=data.refs.find(r=>r.zone===zone && r.direction===dir && Number(r.frame)===visual);
     const row=events.insertRow();
+    if (data.floor) row.insertCell().textContent=offset;
     row.insertCell().textContent=dir==='enter'?'In':'Out';
     for (const [i,n] of [visual,actual].entries()) {
       const cell=row.insertCell();
@@ -221,7 +249,7 @@ function select(i) {
   film.src='../../.local/expo/ex'+scene.clip+'.webm';
   render();
 }
-byId('mode').onchange=byId('tol').onchange=() => {
+byId('phase').onchange=byId('mode').onchange=byId('tol').onchange=() => {
   byId('note').textContent='Select a timestamp to inspect this comparison.';
   render();
 };

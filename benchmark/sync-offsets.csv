@@ -1,0 +1,17 @@
+mode,fps,tolerance,case,marks,before,after,gained,lost,extras_before,extras_after
+standard,25,0.8,front-160,234,198,190,17,25,37,46
+standard,25,0.8,corridor-160,234,182,194,28,16,52,45
+standard,25,0.8,front-200,234,194,194,21,21,37,44
+standard,25,0.8,corridor-200,234,187,190,28,25,58,45
+standard,25,0.4,front-160,234,143,149,29,23,92,87
+standard,25,0.4,corridor-160,234,134,148,37,23,100,91
+standard,25,0.4,front-200,234,133,148,40,25,98,90
+standard,25,0.4,corridor-200,234,140,149,36,27,105,86
+standard,25,0.8,front-160 confirmed,234,198,187,15,26,37,49
+standard,25,0.8,corridor-160 confirmed,234,182,190,26,18,52,49
+standard,25,0.8,front-200 confirmed,234,194,181,22,35,37,57
+standard,25,0.8,corridor-200 confirmed,234,187,182,20,25,58,53
+standard,25,0.4,front-160 confirmed,234,143,129,21,35,92,107
+standard,25,0.4,corridor-160 confirmed,234,134,129,22,27,100,110
+standard,25,0.4,front-200 confirmed,234,133,113,24,44,98,125
+standard,25,0.4,corridor-200 confirmed,234,140,119,16,37,105,116
