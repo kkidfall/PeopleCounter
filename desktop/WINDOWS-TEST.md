@@ -1,6 +1,6 @@
-# Windows x64 offline check kit · 0.9.15
+# Windows x64 offline check kit · 0.9.16
 
-This local rehearsal kit runs from a short, writable folder on Windows 11 x64. It includes the staged 0.9.15 application, its existing pinned runtime and a synthetic test. It requires the Windows media components and Visual C++ x64 runtime. No installer, sign-in or administrator access is needed. Keep OS protections enabled. Verify the ZIP against the separately provided SHA-256 list before extracting.
+This local rehearsal kit runs from a short, writable folder on Windows 11 x64. It includes the staged 0.9.16 application, its existing pinned runtime and a synthetic test. It requires the Windows media components and Visual C++ x64 runtime. No installer, sign-in or administrator access is needed. Keep OS protections enabled. Verify the ZIP against the separately provided SHA-256 list before extracting.
 
 ## Checks without opening cameras
 
@@ -22,4 +22,4 @@ With permission for a supervised camera trial, disconnect one of three running i
 
 ## Separate visual checks
 
-After the automated checks, a supervised operator can test the installed 0.9.15 preview on a spare account with no existing user data. Close older People Counter windows first. Before enrolling anyone, use **Settings → Staff matching → Test protected storage**. Confirm the temporary generated record and require a passing result. Check the version, one main window, the named connected cameras and the embedded synthetic preview. Real cameras, local protected data, enrollment and event rehearsal require separate authorization. Normal app launches can check GitHub for updates. Keep the test machine offline for offline trials. See Counter/STUDIO.md for limitations, retention and removal.
+After the automated checks, a supervised operator can test the installed 0.9.16 preview on a spare account with no existing user data. Close older People Counter windows first. Before enrolling anyone, use **Settings → Staff matching → Test protected storage**. Confirm the temporary generated record and require a passing result. Check the version, one main window, the named connected cameras and the embedded synthetic preview. Real cameras, local protected data, enrollment and event rehearsal require separate authorization. Normal app launches can check GitHub for updates. Keep the test machine offline for offline trials. See Counter/STUDIO.md for limitations, retention and removal.

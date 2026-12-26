@@ -120,16 +120,29 @@ ipcMain.handle('save',async(event,report)=>{
   await fs.writeFile(filePath,bytes,'utf8');
   return true;
 });
+let closingAt=0;
 function fail(reason){
   if(closing)return;
-  closing=true;
+  closing=true;closingAt=Date.now();
   if(engine?.stdin.writable)engine.stdin.end();
-  dialog.showErrorBox('People Counter',reason);
+  // Shown on the window itself. A separate box can sit hidden behind it, and
+  // until it is answered the window would refuse every command, Quit included.
+  if(win&&!win.isDestroyed()&&win.isVisible())
+    dialog.showMessageBoxSync(win,{type:'error',title:'People Counter',message:reason,buttons:['Close']});
+  else dialog.showErrorBox('People Counter',reason);
+  if(engine&&engine.exitCode===null)engine.kill();
   app.exit(1);
 }
 function shutdown(){
-  if(closing)return;
-  closing=true;
+  if(closing){
+    // Closing the window again, when a stop has not finished, ends the app now.
+    if(Date.now()-closingAt>3000){
+      if(engine&&engine.exitCode===null)engine.kill();
+      app.exit(1);
+    }
+    return;
+  }
+  closing=true;closingAt=Date.now();
   if(engine?.stdin.writable)engine.stdin.end();
   if(!engine||engine.exitCode!==null)app.exit();
   else setTimeout(()=>{engine.kill();app.exit();},15000).unref();
@@ -199,7 +212,7 @@ function openWindow(){
       app.relaunch({args:['--counter-retried']});
       app.exit(1);return;
     }
-    fail('The local counter stopped. Check the installation and restart.');
+    fail('The local counter stopped (code '+code+'). Check the installation and restart.');
   });
   control=channel(engine,async()=>{
     try{
@@ -212,7 +225,7 @@ function openWindow(){
       await win.loadURL(pages[1]);
     }catch{fail('The desktop interface could not connect to its packaged counter. Reinstall this version.');}
   },preview);
-  engine.stdout.on('data',chunk=>{try{control.decode(chunk);}catch{fail('The private desktop channel stopped. Reopen the app.');}});
+  engine.stdout.on('data',chunk=>{try{control.decode(chunk);}catch(error){fail('The private desktop channel stopped ('+String(error?.message).slice(0,60)+'). Reopen the app.');}});
   engine.stdout.on('end',()=>control.close());
   setTimeout(()=>{if(!ready)fail('The local counter did not start in time.');},25000).unref();
 }

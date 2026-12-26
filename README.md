@@ -2,7 +2,7 @@
 
 [Local checkpoints and cleanup](LOCAL-BUILDS.md) · [Latest local builds and tests](RELEASE.md)
 
-**0.9.15** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.15. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+**0.9.16** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.16. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
 
 [Spatial alignment and obstruction results](benchmark/SPATIAL.md) · [Smooth heatmaps](STUDIO.md#heatmaps) · [Daily reports and backups](STUDIO.md#reports-and-event-copies) · [Local station demo](STUDIO.md#stations) · [Camera synchronization results](benchmark/SYNC.md) · [Group and overlap results](benchmark/GROUPS.md) · [Timing experiment](benchmark/TIMING.md)
 

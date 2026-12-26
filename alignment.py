@@ -390,7 +390,12 @@ class Alignment:
                             raise ValueError(self.point_issue or 'Check the matching numbers and confirm again.')
                         model=(dict(matrices=self.matrices) if self.matrices else
                                dict(fundamental=self.fundamental,objects=True))
-                        self.save(dict(**self.draft,landmarks=True,fit=self.fit,areas=[],**model))
+                        # Details the match left out are not saved, so the rest keep one numbering.
+                        left=set(self.fit.get('left',()))
+                        views=[dict(v,marks=[p for k,p in enumerate(v['marks'],1) if k not in left])
+                               for v in self.draft['views']]
+                        fit={k:v for k,v in self.fit.items() if k!='left'}
+                        self.save(dict(**{**self.draft,'views':views},landmarks=True,fit=fit,areas=[],**model))
                         return
                     needed=5 if self.method=='points' else 4
                     if any(len(v['marks'])!=needed for v in self.draft['views']):

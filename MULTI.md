@@ -1,6 +1,6 @@
 # Managing several feeds
 
-**0.9.15** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.15. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+**0.9.16** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.16. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
 
 Three modes share the same loopback dashboard. Use one at a time. The station binds only to 127.0.0.1 port 8765. Stop the server with Ctrl+C in its console.
 

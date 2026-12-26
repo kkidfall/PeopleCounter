@@ -484,7 +484,10 @@ async function refresh() {
     if(!el('boothTotal').hidden)el('boothHealth').textContent='Offline · Last known totals';
     el('connection').textContent='Station offline · Last known values';
     el('failure').hidden=false;
-    el('failure').textContent='Cannot refresh the local counter. Retrying… '+error.message;
+    // The window refuses every command once its link to the counter has ended.
+    el('failure').textContent=/Counter unavailable|local counter closed/.test(error.message)?
+      'This window has lost its link to the counter. Close the window and open People Counter again.':
+      'Cannot refresh the local counter. Retrying… '+error.message;
     el('status').textContent='Offline';
     el('toggle').disabled=el('link').disabled=true;
     el('cards').replaceChildren();
@@ -570,7 +573,12 @@ el('quit').onclick=async ()=>{
     const done=document.createElement('h1');
     done.textContent=bridge?'People Counter is closing.':'People Counter is closing. You can close this tab.';
     document.querySelector('main').replaceChildren(done);
-  } catch(error) { busy=false; el('error').textContent=error.message; refresh(); }
+  } catch(error) {
+    busy=false;
+    // With no counter to ask, closing the window is what ends the app.
+    if(bridge&&/Counter unavailable|local counter closed/.test(error.message)){window.close();return;}
+    el('error').textContent=error.message; refresh();
+  }
 };
 
 function drawTrend(rows) {
@@ -709,7 +717,11 @@ function floorGuide(draft){
   const [a,b]=draft.counts;
   if(draft.method==='landmarks'){
     if(draft.fit&&draft.fit.model==='Objects'){
+      const left=draft.fit.left||[];
       return draft.fit.matches+' points matched by objects. Largest gap '+draft.fit.error+' px. '+
+        (left.length?(left.length===1?'Point '+left[0]+' does':'Points '+left.slice(0,-1).join(', ')+' and '+left[left.length-1]+' do')+
+          ' not line up and will be left out. ':'')+
+        (draft.fit.error>13?'This match is loose. More points will steady it. ':'')+
         (draft.testing?'Click any detail in either preview. It must sit on the line drawn in the other view.':
         'Add more points for a steadier match, or choose Test a detail to check it.')+
         ' Confirm each number marks the same detail before saving.';
@@ -721,8 +733,9 @@ function floorGuide(draft){
         'Maximum fit error '+draft.fit.error+' px. Click a different detail in either preview to test the mapping.')+
         ' Confirm each number refers to the same spot before saving.';
     }
-    if(draft.issue)return draft.issue.startsWith('These details sit at different depths')?
-      'Keep going. Click point '+(Math.min(a,b)+1)+(a===b?' in each preview.':a<b?' in the primary preview.':' in the second preview.'):
+    const next='Click point '+(Math.min(a,b)+1)+(a===b?' in each preview.':a<b?' in the primary preview.':' in the second preview.');
+    if(draft.issue)return draft.issue.startsWith('These details sit at different depths')?'Keep going. '+next:
+      draft.issue.includes('Click one more')&&Math.max(a,b)<16?'Nothing has to be undone. '+next:
       'Undo the incorrect mark and try again.';
     return 'Click point '+(Math.min(a,b)+1)+(a===b?' in each preview. ':a<b?' in the primary preview. ':' in the second preview. ')+
       'Match the same detail on any fixed object in both views. The numbers pair the views. Use 8 or more when the details are at different depths.';
@@ -766,6 +779,7 @@ function alignmentView(a,locations) {
   el('quickAlign').textContent=el('alignButton').textContent;
   el('step').textContent=a.draft?(a.draft.automatic?'2 of 3 · Scan both views':'2 of 3 · Mark both views'):a.plan?.landmarks?'3 of 3 · Points saved':a.plan?'3 of 3 · Shared spots':'1 of 3 · Choose two views';
   el('alignWarning').textContent=a.warning;
+  el('alignWarning').classList.remove('progress');
   el('choosePair').hidden=!!(a.plan||a.draft);
   el('markPair').hidden=!a.draft;
   el('planPair').hidden=!a.plan;
@@ -828,15 +842,19 @@ function alignmentView(a,locations) {
       letter.classList.toggle('current',letter.textContent===next);
       letter.classList.toggle('matched',loose&&Number(letter.textContent)<=Math.min(...a.draft.counts));
     }
+    // More points are required, not optional, until the views agree.
+    const more=/^These details sit at different depths|Click one more/.test(a.draft.issue||'');
     for(const [i,side] of ['A','B'].entries()) {
       const n=a.draft.counts[i];
-      el('count'+side).textContent=label(a.draft.ids[i])+' · '+(scan?a.draft.hints[i]:loose?n+' marked'+(n<3?' · Click '+(n+1):n<16?' · More optional':''):n+'/'+limit+(n<limit?' · Click '+letters[n]:' · Ready'));
+      el('count'+side).textContent=label(a.draft.ids[i])+' · '+(scan?a.draft.hints[i]:loose?n+' marked'+(n<3||more&&n<16?' · Click '+(n+1):n<16&&a.draft.fit?' · More optional':''):n+'/'+limit+(n<limit?' · Click '+letters[n]:' · Ready'));
       el('back'+side).hidden=scan;
       el('back'+side).disabled=!n;
     }
     const ready=a.draft.ids.every(id=>a.choices.includes(id));
     if(!ready)el('alignWarning').textContent='Both views must be live to save. Wait for the cameras or cancel.';
     else if(a.draft.issue)el('alignWarning').textContent=a.draft.issue;
+    // Counting up to eight details is progress, not a fault.
+    el('alignWarning').classList.toggle('progress',ready&&(a.draft.issue||'').startsWith('These details sit at different depths'));
     const incomplete=!ready||!!a.draft.issue||(loose?!a.draft.fit:a.draft.counts.some(n=>n!==limit));
     const allow=()=>{el('applyPair').disabled=incomplete||(relative&&(!a.draft.fit||!el('floorVerified').checked));};
     el('floorVerified').onchange=allow;

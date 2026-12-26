@@ -135,6 +135,7 @@ table{background:white;border-collapse:collapse;width:100%;font-size:14px;white-
 #toolbox input,#toolbox button,#toolbox select{padding:8px 12px;max-width:100%;min-width:0;font-size:14px}
 #toolbox form{justify-content:flex-start}#toolbox label{max-width:100%}
 #toolbox #toolError,#toolbox #alignWarning{color:#932c12;background:#fff0e3;border-radius:8px;padding:10px}
+#toolbox #alignWarning.progress{color:#17406b;background:#e9f2fc}
 #toolbox p:empty{display:none}#toolbox button:hover:enabled{box-shadow:0 0 0 1px #315ade}
 #progress{display:grid;gap:8px;flex:1}#progress>div,#planList>div{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#edf6f3;padding:6px 12px;border-radius:8px;overflow-wrap:anywhere}
 #progress span,#planList span{font-weight:600}

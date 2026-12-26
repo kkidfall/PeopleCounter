@@ -182,19 +182,32 @@ def fit_objects(views):
     q,free=_solve(lambda v:residual(v,None,keep),np.r_[p,log(share)])
     if free<cost and ahead(q,lens(q,None),keep)>=.9:
         p,share=q[:6],lens(q,None)
+    # Settle on the details that agree, fitted without the ones that do not.
+    for _ in range(3):
+        d=offsets(relation(p,share)[0].tolist())
+        kept=d<2
+        if kept.sum()<7 or (kept==keep).all():
+            break
+        keep=kept
+        p,_=_solve(lambda v:residual(v,share,keep),p)
     F=relation(p,share)[0]
     F=(F/np.linalg.norm(F)).tolist()
     d=offsets(F)
-    wrong=[k+1 for k in np.flatnonzero(d>=2)]
-    if len(wrong)>2 or n-len(wrong)<7:
+    wrong=[int(k)+1 for k in np.flatnonzero(d>=2)]
+    spare=n//4          # details that may be left out of a larger set
+    if len(wrong)>max(2,spare) or n-len(wrong)<7:
         raise ValueError(disagree)
-    if wrong:
+    if len(wrong)>spare or n-len(wrong)<MINIMUM:
         names='Point '+str(wrong[0]) if len(wrong)==1 else f'Points {wrong[0]} and {wrong[1]}'
-        raise ValueError(f'{names} {"does" if len(wrong)==1 else "do"} not line up with the others. '
-                         'Undo back to it on both cameras and click the same detail again.')
-    errors=[max(apart(F,p1,p2)) for p1,p2 in zip(a.tolist(),b.tolist())]
-    return F,dict(matches=n,model='Objects',error=round(max(errors),1))
-
+        raise ValueError(f'{names} {"does" if len(wrong)==1 else "do"} not line up with the others. '+
+                         ('Click one more matching detail in both cameras, or undo back to it and click it again.'
+                          if n<LIMIT else 'Undo back to it on both cameras and click the same detail again.'))
+    errors=[max(apart(F,p1,p2)) for k,(p1,p2) in enumerate(zip(a.tolist(),b.tolist()),1) if k not in wrong]
+    fit=dict(matches=n-len(wrong),model='Objects',error=round(max(errors),1))
+    if wrong:
+        # One imprecise click must not block the rest. The fit does not use these.
+        fit['left']=wrong
+    return F,fit
 
 def fit_any(views):
     """Flat mapping when the details share one surface, lines when they do not."""
@@ -205,10 +218,16 @@ def fit_any(views):
     n=len(a)
     if len(b)!=n or not 3<=n<=LIMIT:
         raise ValueError(f'Match 3 to {LIMIT} numbered points in both cameras.')
-    for pts in (a,b):
-        if any(dist(p,q)<10 for p,q in combinations(pts,2)):
-            raise ValueError(SPREAD)
+    close=[{pair for pair in combinations(range(n),2) if dist(pts[pair[0]],pts[pair[1]])<10} for pts in (a,b)]
+    if close[0]&close[1]:
+        # The same place in both views is one detail marked twice.
+        raise ValueError(SPREAD)
+    # Two details can line up in one view and stand apart in the other. That only happens
+    # at different depths, so it is fine for objects and rules out one flat surface.
+    flat=not (close[0]|close[1])
     if n<=5:
+        if not flat:
+            raise ValueError(MORE.format(MINIMUM-n,n))
         try:
             matrices,fit=fit_points(views)
             return matrices,None,fit
@@ -223,7 +242,7 @@ def fit_any(views):
         H,_=cv.findHomography(np.float64(a),np.float64(b),0)
     except cv.error:
         H=None
-    if H is not None and np.isfinite(H).all() and np.linalg.cond(H)<1e9:
+    if flat and H is not None and np.isfinite(H).all() and np.linalg.cond(H)<1e9:
         matrices=[H.tolist(),np.linalg.inv(H).tolist()]
         errors=[]
         for i,M in enumerate(matrices):

@@ -3,6 +3,7 @@ from pathlib import Path
 import socket
 import struct
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -181,6 +182,35 @@ class MonitorTests(unittest.TestCase):
         p.edit(ord('L'))
         self.assertTrue(p.labels_visible)
         self.assertEqual(p.spots.items[2][1].entered,8)
+
+    @unittest.skipUnless(hasattr(socket,'AF_UNIX'),'Requires Unix sockets')
+    def test_window_is_never_sent_a_picture_it_would_refuse(self):
+        # The limits the desktop window enforces before it ends the session.
+        source=(Path(__file__).parent.parent/'desktop'/'electron'/'protocol.cjs').read_text()
+        self.assertIn('slot>32||run<1||!Number.isSafeInteger(run)||size>2048*1024||extra>32768',source)
+        self.assertIn('labels.length>12',source)
+        a,b=socket.socketpair()
+        b.settimeout(2)
+        self.addCleanup(b.close)
+        display=Display(a)
+        self.addCleanup(display.close)
+        many=[{'name':str(n)} for n in range(15)]
+        with b.makefile('rb') as stream:
+            for labels,expected in (([{'name':'A','point':[float('nan'),1]}],None),
+                                    ([{'name':'A','point':[float('inf'),1]}],None),
+                                    ([{'name':'A','rect':object()}],None),
+                                    ([{'name':'x'*40000}],None),
+                                    (many,many[:12])):
+                display.push(1,7,b'jpeg',labels)
+                slot,run,length,size=struct.unpack('!IQII',stream.read(20))
+                self.assertEqual((slot,run,length),(1,7,4))
+                self.assertEqual(json.loads(stream.read(size)) if size else None,expected)
+                self.assertEqual(stream.read(length),b'jpeg')
+            display.push(40,7,b'jpeg')
+            display.push(2,7,b'x'*(2048*1024+1))
+            time.sleep(.2)
+            display.push(1,7,b'next')
+            self.assertEqual(stream.read(24),struct.pack('!IQII',1,7,4,0)+b'next')
 
     @unittest.skipUnless(hasattr(socket,'AF_UNIX'),'Requires Unix sockets')
     def test_native_window_channel(self):

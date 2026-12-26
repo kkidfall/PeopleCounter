@@ -11,6 +11,8 @@ import unicodedata
 from counter import Gate, Polygon, configured_counter, decode_zone, encode_zone
 
 LIMIT = 12
+# What the desktop window accepts for one picture: desktop/electron/protocol.cjs.
+LABEL_BYTES,FRAME_BYTES,SLOTS = 32768,2048*1024,32
 # OpenCV uses BGR. Keep the outline and its matching label together.
 PRIMARY_COLOR = (164,230,67)
 COLORS = [(255,188,80),(120,189,255),(232,120,229),(114,232,205),
@@ -331,8 +333,19 @@ class Display:
                     return
                 slot = next(iter(self.latest))
                 run,frame,labels = self.latest.pop(slot)
+            # The window ends the session on a picture it cannot read. Send the
+            # picture without labels, or skip it, rather than anything it refuses.
+            metadata=b''
+            if labels:
+                try:
+                    metadata=json.dumps(list(labels)[:LIMIT],ensure_ascii=False,allow_nan=False).encode('utf8')
+                except (TypeError,ValueError):
+                    metadata=b''
+                if len(metadata)>LABEL_BYTES:
+                    metadata=b''
+            if not 0<=slot<=SLOTS or len(frame)>FRAME_BYTES:
+                continue
             try:
-                metadata=json.dumps(labels,ensure_ascii=False).encode('utf8') if labels else b''
                 self.channel.sendall(struct.pack('!IQII',slot,run,len(frame),len(metadata))+metadata+frame)
             except OSError:
                 self.close()

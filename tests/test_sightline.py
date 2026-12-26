@@ -86,18 +86,51 @@ class SolverTests(TestCase):
         views=clicked(objects(9,3),3)
         self.assertEqual(fit_objects(views),fit_objects(views))
 
-    def test_a_click_on_the_wrong_object_is_named(self):
-        views=clicked(objects(12,4),4)
+    def wrong(self,count,seed,index):
+        """Honest clicks with one detail moved well away from the line it belongs on."""
+        views=clicked(objects(count,seed),seed)
         F,_=fit_objects(views)
-        # Move point 7 well away from the line it belongs on.
-        x,y=views[1]['marks'][6]
+        x,y=views[1]['marks'][index]
         (a,b,c),(d,e,f),_=F
-        u,v=views[0]['marks'][6]
+        u,v=views[0]['marks'][index]
         nx,ny=a*u+b*v+c,d*u+e*v+f
         scale=90/hypot(nx,ny)
-        views[1]['marks'][6]=(x+nx*scale,y+ny*scale)
-        with self.assertRaisesRegex(ValueError,'Point 7 does not line up'):
+        views[1]['marks'][index]=(x+nx*scale,y+ny*scale)
+        return views,F
+
+    def test_a_click_on_the_wrong_object_is_left_out_of_a_larger_set(self):
+        views,clean=self.wrong(12,4,6)
+        F,fit=fit_objects(views)
+        self.assertEqual((fit['matches'],fit['left']),(11,[7]))
+        people=heads()
+        gaps=sorted(max(apart(F,p,q)) for p,q in zip(A.pixels(people).tolist(),B.pixels(people).tolist()))
+        self.assertLess(gaps[len(gaps)//2],7)
+        self.assertLess(fit['error'],20)
+
+    def test_a_wrong_click_among_eight_asks_for_one_more_detail(self):
+        views,_=self.wrong(8,1,2)
+        with self.assertRaisesRegex(ValueError,'Point 3 does not line up.*Click one more matching detail'):
             fit_objects(views)
+        # The ninth detail is enough. Nothing has to be undone.
+        extra=clicked(objects(9,1),1)
+        for view,more in zip(views,extra):
+            view['marks']=list(view['marks'])+[more['marks'][8]]
+        F,fit=fit_objects(views)
+        self.assertEqual((fit['matches'],fit['left']),(8,[3]))
+
+    def test_honest_clicks_a_few_pixels_off_are_accepted(self):
+        accepted=0
+        for seed in range(20):
+            points=objects(10,seed)
+            rng=np.random.default_rng(100+seed)
+            views=[dict(size=SIZE,marks=[tuple(map(float,p)) for p in camera.pixels(points)+rng.normal(0,6,(10,2))])
+                   for camera in (A,B)]
+            try:
+                fit_any(views)
+                accepted+=1
+            except ValueError:
+                pass
+        self.assertGreaterEqual(accepted,19)
 
     def test_mixed_up_numbers_are_rejected(self):
         views=clicked(objects(10,5),5)
@@ -138,11 +171,26 @@ class ChoiceTests(TestCase):
 
     def test_repeated_or_missing_points(self):
         views=clicked(objects(8,8),8)
-        views[0]['marks'][3]=tuple(v+2 for v in views[0]['marks'][2])
+        for view in views:
+            view['marks'][3]=tuple(v+2 for v in view['marks'][2])
         with self.assertRaisesRegex(ValueError,'Spread'):
             fit_any(views)
         with self.assertRaises(ValueError):
             fit_any([dict(size=SIZE,marks=[(1,1),(50,50)])]*2)
+
+    def test_details_that_line_up_in_one_view_only_are_not_refused(self):
+        # One detail directly behind another as the first camera sees it.
+        points=objects(9,8)
+        ray=points[2]-A.c
+        points[3]=A.c+ray*1.35
+        self.assertTrue(B.sees(points[3])[0])
+        views=clicked(points,8,1.)
+        self.assertLess(dist(views[0]['marks'][2],views[0]['marks'][3]),10)
+        self.assertGreater(dist(views[1]['marks'][2],views[1]['marks'][3]),30)
+        matrices,F,fit=fit_any(views)
+        self.assertEqual((fit['matches'],fit['model']),(9,'Objects'))
+        with self.assertRaisesRegex(ValueError,'Match 3 more .*5 of 8'):
+            fit_any([dict(v,marks=v['marks'][:5]) for v in views])
 
     def test_a_tested_detail_lies_on_the_line_drawn_in_the_other_view(self):
         F,_=fit_objects(clicked(objects(12,2),2,0))
@@ -353,6 +401,30 @@ class WizardTests(TestCase):
         self.assertNotIn('fundamental',plan)
         self.assertTrue(self.a.state()['plans'][0]['objects'])
         self.assertFalse(self.f.projections.targets)
+
+    def test_one_imprecise_click_is_left_out_and_does_not_block_saving(self):
+        self.action('begin',ids=[1,2],runs=[1,2],method='landmarks')
+        x,y=self.views[1]['marks'][3]
+        self.views[1]['marks'][3]=(x+70,y+90)
+        self.mark(8)
+        draft=self.a.state()['draft']
+        self.assertIsNone(draft['fit'])
+        self.assertRegex(draft['issue'],'Point 4 does not line up.*Click one more matching detail')
+        self.mark(10)
+        draft=self.a.state()['draft']
+        self.assertEqual((draft['fit']['matches'],draft['fit']['left'],draft['issue']),(9,[4],''))
+        with self.assertRaises(ValueError):
+            self.action('apply',confirmed=True,count=10)
+        self.action('apply',confirmed=True,count=9)
+        layout=self.a.layout
+        expected=[[p for k,p in enumerate(view['marks']) if k!=3] for view in self.views]
+        self.assertEqual([[tuple(p) for p in view['marks']] for view in layout['views']],
+                         [[tuple(p) for p in marks] for marks in expected])
+        self.assertEqual((layout['fit']['matches'],'left' in layout['fit']),(9,False))
+        # The saved pair is the one the remaining nine details describe.
+        F,fit=fit_objects(layout['views'])
+        self.assertEqual(fit['matches'],9)
+        self.assertNotIn('left',fit)
 
     def test_saved_object_match_merges_the_combined_total_after_a_restart(self):
         self.action('begin',ids=[1,2],runs=[1,2],method='landmarks')

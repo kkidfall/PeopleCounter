@@ -22,7 +22,7 @@ from desktop.fetch import DOWNLOADS, LOCK, verify
 from desktop.icon import icon
 
 HERE = ROOT/'desktop'
-VERSION = '0.9.15'
+VERSION = '0.9.16'
 WIN_SETUP = f'PeopleCounter-{VERSION}-win-x64.exe'
 ELECTRON = 'electron-v45.8.2-win32-x64.zip'
 ELECTRON_SHA = '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3'
@@ -287,7 +287,7 @@ def mac(work):
                     '-o',str(contents/'MacOS/PeopleCounter')],check=True)
     info = dict(CFBundleDisplayName='People Counter',CFBundleName='People Counter',
                 CFBundleExecutable='PeopleCounter',CFBundleIdentifier='local.peoplecounter.desktop',
-                CFBundleVersion='31',CFBundleShortVersionString=VERSION,CFBundlePackageType='APPL',
+                CFBundleVersion='32',CFBundleShortVersionString=VERSION,CFBundlePackageType='APPL',
                 CFBundleIconFile='counter.icns',LSMinimumSystemVersion='14.0',
                 NSHighResolutionCapable=True,
                 NSAppTransportSecurity={'NSExceptionDomains': {

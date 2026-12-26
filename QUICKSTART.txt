@@ -1,7 +1,7 @@
-Local preview installer and app builds are under dist/0.9.15. See STUDIO.md.
-For Windows open PeopleCounter-0.9.15-win-x64.exe and start People Counter
-0.9.15. Quit the older dashboard before opening the new app. The top bar
-should read 0.9.15 and Windows. Use the Connected cameras checkboxes.
+Local preview installer and app builds are under dist/0.9.16. See STUDIO.md.
+For Windows open PeopleCounter-0.9.16-win-x64.exe and start People Counter
+0.9.16. Quit the older dashboard before opening the new app. The top bar
+should read 0.9.16 and Windows. Use the Connected cameras checkboxes.
 For the whole show, use Events > Daily startup after enrollment. See STUDIO.md.
 Windows and Mac check GitHub automatically. See GITHUB-UPDATES.md.
 The earlier standalone development workflow below uses separate windows.

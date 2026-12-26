@@ -105,6 +105,7 @@ async function startShell(hasBridge,argv=[]) {
       result.windows.push(this);
     }
     isDestroyed(){return false;}
+    isVisible(){return !!this.visible;}
     setTitle(title){this.title=title;}
     show(){this.visible=true;}
     async loadURL(url){this.url=url;this.webContents.emit('did-finish-load');}
@@ -112,7 +113,8 @@ async function startShell(hasBridge,argv=[]) {
   const bindings={
     'node:fs':{mkdirSync:noop},
     './bundle.cjs':{...require('../desktop/electron/bundle.cjs'),loadBundle:()=>noop},
-    electron:{app,ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:Window,dialog:{showMessageBox:async()=>({response:result.confirmed?1:0}),showErrorBox:(_title,error)=>result.errors.push(error)},Menu:{setApplicationMenu:noop}},
+    electron:{app,ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:Window,dialog:{showMessageBox:async()=>({response:result.confirmed?1:0}),showErrorBox:(_title,error)=>result.errors.push(error),
+      showMessageBoxSync:(owner,box)=>{result.errors.push(box.message);result.boxOwner=owner;return 0;}},Menu:{setApplicationMenu:noop}},
     'node:child_process':{spawn:(program,args,options)=>{result.children.push({program,args,options});
       if(!args.includes('--electron-window')){
         const helper=new EventEmitter();
@@ -131,7 +133,8 @@ async function startShell(hasBridge,argv=[]) {
   const main=path.resolve(__dirname,'../desktop/electron/main.cjs');
   vm.runInNewContext(fs.readFileSync(main,'utf8'),{
     __dirname:path.dirname(main),require:name=>bindings[name]||require(name),
-    clearTimeout:noop,setTimeout:()=>({unref:noop}),process:{execPath:'/app/People Counter.exe',env:{},argv}});
+    clearTimeout:noop,setTimeout:()=>({unref:noop}),
+    Date:class extends Date{static now(){return result.now??Date.now();}},process:{execPath:'/app/People Counter.exe',env:{},argv}});
   await tick();
   assert.equal(result.windows.length,1);
   assert.equal(result.children.length,1);
@@ -354,6 +357,32 @@ test('retry only a crashed ready counter once per launch',async()=>{
   for(const state of [{closing:true},{updating:true},{posted:false}]){
     assert.equal(recoverable({posted:true,code:1,...state}),false);
   }
+});
+test('a failure with the window open is shown on the window and refuses further commands',async()=>{
+  const shell=await startShell(true);
+  const [win]=shell.windows,wc=win.webContents;
+  wc.mainFrame={url:win.url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  assert.equal((await shell.requestApi(event,'/state',null)).status,200);
+  shell.send(packet(1,5,[0],Array(13).fill({})));
+  assert.match(shell.errors[0],/private desktop channel stopped \(Invalid labels\)/);
+  assert.equal(shell.boxOwner,win);
+  assert.equal(shell.exit,1);
+  await assert.rejects(shell.requestApi(event,'/state',null),/Counter unavailable/);
+});
+test('closing the window again ends a stop that has not finished',async()=>{
+  const shell=await startShell(true);
+  const [win]=shell.windows;
+  Object.assign(shell.child,{exitCode:null,kill:()=>{shell.killed=true;}});
+  const close=()=>win.emit('close',{preventDefault(){}});
+  shell.now=1000;close();
+  shell.now=2500;close();
+  // The counter still has time to save its totals.
+  assert.ok(!shell.killed);
+  assert.equal(shell.exit,undefined);
+  shell.now=4500;close();
+  assert.ok(shell.killed);
+  assert.equal(shell.exit,1);
 });
 test('one display recovery keeps the existing engine',async()=>{
   const s=await startShell(true);

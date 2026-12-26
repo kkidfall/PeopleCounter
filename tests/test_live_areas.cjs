@@ -103,7 +103,7 @@ test('three live cameras can select a second overlap with its own method and ses
 function wizardScreen(){
   const src=fs.readFileSync(path.join(__dirname,'../web/panel.js'),'utf8');
   const nodes={},calls=[];
-  const node=()=>({value:'',dataset:{},children:[],hidden:false,classList:{toggle(){}},setAttribute(){},
+  const node=()=>({value:'',dataset:{},children:[],hidden:false,classList:{names:new Set(),toggle(name,on){this.names[on?'add':'delete'](name);},remove(name){this.names.delete(name);}},setAttribute(){},
     replaceChildren(...items){this.children=items;},append(){},scrollIntoView(){}});
   const el=id=>nodes[id]??=node();
   const corners=node();
@@ -127,7 +127,17 @@ test('matching by objects shows sixteen numbers, a test button and a save that n
   assert.equal(el('testPair').hidden,true);
   assert.equal(el('applyPair').disabled,true);
   assert.match(el('alignWarning').textContent,/Match 3 more/);
-  assert.match(el('countA').textContent,/5 marked · More optional/);
+  assert.match(el('countA').textContent,/5 marked · Click 6/);
+  assert.ok(el('alignWarning').classList.names.has('progress'));
+  assert.match(el('pairGuide').textContent,/Keep going\. Click point 6 in each preview\./);
+  show({draft:draft({counts:[8,8],issue:'Point 3 does not line up with the others. Click one more matching detail in both cameras, or undo back to it and click it again.'})});
+  assert.ok(!el('alignWarning').classList.names.has('progress'));
+  assert.match(el('countA').textContent,/8 marked · Click 9/);
+  assert.match(el('pairGuide').textContent,/Nothing has to be undone\. Click point 9 in each preview\./);
+  assert.equal(el('applyPair').disabled,true);
+  show({draft:draft({counts:[9,9],fit:{matches:8,model:'Objects',error:14.2,left:[3]}})});
+  assert.match(el('pairGuide').textContent,/8 points matched by objects\. Largest gap 14\.2 px\. Point 3 does not line up and will be left out\. This match is loose\./);
+  assert.match(el('countA').textContent,/9 marked · More optional/);
   show({draft:draft({counts:[10,10],fit:{matches:10,model:'Objects',error:2.1}})});
   assert.equal(corners.children.length,11);
   assert.equal(el('testPair').hidden,false);

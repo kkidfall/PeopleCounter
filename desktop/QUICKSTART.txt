@@ -1,4 +1,4 @@
-People Counter 0.9.15   |   Local preview
+People Counter 0.9.16   |   Local preview
 
 See STUDIO.md for the new Floor plan, Events, Analytics and Cameras tabs.
 Use Floor plan > New L-shaped booth to create the example as a new event.
@@ -29,8 +29,8 @@ Misses and false matches are possible. Correct totals in Analytics.
 This preview has not been published to the automatic update feed.
 
 On Windows stop any active feeds, choose Quit app in the old dashboard,
-then close the old windows and run the full 0.9.15 installer. Open People
-Counter 0.9.15 from the desktop or Start menu. Look for 0.9.15 and Windows
+then close the old windows and run the full 0.9.16 installer. Open People
+Counter 0.9.16 from the desktop or Start menu. Look for 0.9.16 and Windows
 inside the app and the Connected cameras picker. Windows now reads its
 own dashboard files and uses a private pipe for commands and previews.
 If the history is in use, quit the older counter before choosing Retry.

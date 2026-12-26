@@ -1,4 +1,4 @@
-# People Counter 0.9.15 · Local preview
+# People Counter 0.9.16 · Local preview
 
 This build is for an attended rehearsal. Public releases and automatic updates remain at 0.6.9. No live remote station connection, remote preview or data upload is part of the event workspace.
 
@@ -12,13 +12,13 @@ With reconnect enabled, an unscheduled camera that disconnects can retry after 3
 
 ## Open the preview
 
-Quit older versions, stop schedules and back up the local data folder while the app is closed before testing with important history. The preview adds tables to the same local booth database. Use the files in `dist/0.9.15` and check them against `SHA256SUMS`.
+Quit older versions, stop schedules and back up the local data folder while the app is closed before testing with important history. The preview adds tables to the same local booth database. Use the files in `dist/0.9.16` and check them against `SHA256SUMS`.
 
 | Computer | Local build | Requirements and status |
 | --- | --- | --- |
-| Windows 11 x64 | PeopleCounter-0.9.15-win-x64.exe | Run the installer and start the versioned shortcut. Windows media components and the Microsoft Visual C++ x64 runtime are required. Electron, Python 3.11 and the runtime wheels are bundled. |
+| Windows 11 x64 | PeopleCounter-0.9.16-win-x64.exe | Run the installer and start the versioned shortcut. Windows media components and the Microsoft Visual C++ x64 runtime are required. Electron, Python 3.11 and the runtime wheels are bundled. |
 | Apple silicon Mac | PeopleCounter-macOS-arm64.zip | macOS 14 or later. The project launcher uses the extracted app. AppKit and WebKit, local Python 3.12 and OpenVINO 2026.5.1. Development signing only. If verification fails, stop and keep protections enabled. |
-| Ubuntu 22.04 x64 | people-counter_0.9.15_amd64.deb | Desktop session, distribution package dependencies and browser. Uses the loopback dashboard with separate OpenCV preview windows. Native face review is unavailable. |
+| Ubuntu 22.04 x64 | people-counter_0.9.16_amd64.deb | Desktop session, distribution package dependencies and browser. Uses the loopback dashboard with separate OpenCV preview windows. Native face review is unavailable. |
 
 Windows and Linux use the existing Python 3.11 runtime pins in requirements.txt. This preview needs no new model or cloud account. Operating system camera permissions and working drivers are still required for webcams. In-app GitHub update checks are a separate function on Mac and Windows. Disconnect automatic updates under Updates when running a strictly offline show. No preview has been pushed to that feed.
 

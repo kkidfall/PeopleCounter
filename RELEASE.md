@@ -1,6 +1,21 @@
 # Desktop test builds
 
-**0.9.15** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.15. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+**0.9.16** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.16. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+
+## Public release 0.9.16: matching that accepts imprecise clicks
+
+[Downloads](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.9.16). The links below are local build paths.
+
+[Windows installer](dist/0.9.16/PeopleCounter-0.9.16-win-x64.exe) · [Windows offline check kit](dist/0.9.16/PeopleCounter-0.9.16-windows-check.zip) · [Apple silicon ZIP](dist/0.9.16/PeopleCounter-macOS-arm64.zip) · [Ubuntu x64](dist/0.9.16/people-counter_0.9.16_amd64.deb) · [Checksums](dist/0.9.16/SHA256SUMS)
+
+- **A click that does not line up no longer blocks saving.** Among nine or more details it is named and left out, up to a quarter of them, and the rest are saved under one numbering. With fewer the app asks for one more detail and nothing has to be undone. In 0.9.15 the only way forward was to undo back to that point, which removed every later point too.
+- **Details close together in one view.** Two details within 10 px in one preview and apart in the other were refused with a request to spread the points out. That is an ordinary sight for details at different depths and is now accepted. Only the same place in both views is refused.
+- Simulation, 60 scenes each with ideal cameras: with 6 px click error and 10 details, 47 were accepted before and 60 now. With 8 px and 10 details, 36 before and 59 now. With 8 px and exactly 8 details, 39 before and 43 now, the rest asking for a ninth. Clicks that were blocked before are now accepted, so their lines are looser. The wizard says the match is loose when the largest gap is over 13 px. Lens bending of up to about 100 px at the side edge changed acceptance little.
+- **Wizard.** Counting up to eight details shows as progress and no longer in the warning colour. The camera rows say which point to click until enough details agree. They used to say more points were optional while the message asked for more.
+- **Windows window.** A failure message now appears on the window, with its reason, and cannot sit hidden behind it. Closing the window again, 3 seconds or more after a stop that has not finished, ends the app. **Quit** closes the window when the counter no longer answers. The page explains a lost link in plain words.
+- **Engine.** A camera picture is never sent with labels the window refuses: more than 12, over 32,768 bytes, or values that are not valid JSON. The picture goes without labels.
+- Reported on 0.9.15: during **Match points** on Windows the window showed that the counter was unavailable and could not be quit. The cause on that PC is not known. The same engine driven through the window's private channel on a Mac ran matching, saving, plan placement, counting and quit without failing.
+- 504 Python and 53 JavaScript tests passed before packaging, and `verify_objects.py`, `verify_object_map.py` and `verify_booth.py` pass. The window changes are covered only by tests with a stand-in for Electron. Native Windows execution and Linux installation are untested, and matching by objects has not been tried on real cameras by the developer. These builds lack production signing and notarization. Published as v0.9.16 on 2026-12-25. Packaged documents still describe it as a local preview.
 
 ## Public release 0.9.15: match cameras by any objects
 
