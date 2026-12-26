@@ -160,6 +160,9 @@ window.studio=(()=>{
   function tell(s,error=false){
     $('workMessage').textContent=s;
     $('workMessage').classList.toggle('warning',error);
+    // The message bar sits above the plan. Repeat a refusal beside the marking buttons.
+    $('planError').textContent=error?s:'';
+    $('planError').hidden=!error;
   }
   async function attempt(fn){
     if(progress)return;
@@ -602,7 +605,7 @@ window.studio=(()=>{
     e.preventDefault();
   };
   function renderCameras(){
-    const signature=JSON.stringify([version,v.enabled,!!draft,v.maps,profiles().map(p=>[p.id,p.name,p.status,p.run])]);
+    const signature=JSON.stringify([version,v.enabled,!!draft,v.maps,v.pairs,v.grid.map(c=>c.join('.')).join(),profiles().map(p=>[p.id,p.name,p.status,p.run])]);
     if(signature===deviceKey)return;
     deviceKey=signature;
     const rows=$('mapCameras');rows.replaceChildren();
@@ -611,7 +614,8 @@ window.studio=(()=>{
       const row=node(rows,'div',null,'camEntry');
       const text=node(row,'div');
       node(text,'strong',p.name);
-      const quality=m?(m.origin!==p.id?'Via '+profile(m.origin)?.name:m.fit.matches+' points · '+m.fit.error+' cm fit residual'):'No map';
+      const quality=m?(m.fit.model==='Objects'?'With '+(profile(m.fit.partner)?.name||'#'+m.fit.partner)+' by objects · '+m.fit.matches+' details · '+m.fit.error+' cm fit residual':
+        m.origin!==p.id?'Via '+profile(m.origin)?.name:m.fit.matches+' points · '+m.fit.error+' cm fit residual'):'No map';
       node(text,'small',assigned?quality+' · '+(m?.ready?'Live':p.status):'Outside this event');
       if(!assigned){
         button(row,'Include',()=>save({cameras:[...v.plan.cameras,p.id]}),v.enabled||!!draft);
@@ -628,7 +632,55 @@ window.studio=(()=>{
         const anchors={...v.plan.anchors};delete anchors[p.id];await save({anchors});
       },v.enabled||!!draft);
     }
+    // Pairs matched by objects are placed together: some of their numbered details are marked on the plan.
+    for(const pair of v.pairs||[]){
+      const members=pair.ids.map(profile);
+      const row=node(rows,'div',null,'camEntry pairEntry');
+      const text=node(row,'div');
+      node(text,'strong',pair.ids.map((id,k)=>members[k]?.name||'#'+id).join(' + '));
+      const included=pair.ids.every(id=>v.plan.cameras.includes(id));
+      node(text,'small','Matched by objects · '+(!included?'Include both cameras to place them':
+        pair.placed?pair.marked+' of '+pair.count+' details marked on the plan'+(pair.level?' · Head height learned':
+          ' · Have someone walk through the area both cameras see, to teach head height'):
+        pair.stale?'Matched again since. Mark the details on the plan again':
+        pair.marked?'Marked, but these cameras already have their own maps':'Not on the plan yet'));
+      if(pair.placed){
+        // What this setup can place, so the reach of each camera is plain before counting starts.
+        const drawn=v.plan.boundary.length>0;
+        const share=pairCoverage(v.grid,pair.ids,i=>!drawn||insideFloor(i));
+        node(text,'small',(drawn?'Booth':'Plan')+' coverage · both cameras '+share.both+'% · one camera '+share.one+'%'+
+          (pair.level?'':' (after head height is learned)')+' · not placed '+share.none+'%'+
+          (share.none?'. See the Coverage layer for where.':''));
+      }
+      if(!included)continue;
+      button(row,pair.marked||pair.stale?'Mark again':'Place on plan',async()=>{
+        await apply('place',{pair:pair.ids,runs:members.map(p=>p.run)});
+        deviceKey='';renderDrawing();
+      },v.enabled||!!draft||!members.every(p=>p?.editable));
+      if(pair.marked||pair.stale)button(row,'Clear',async()=>{
+        const objects={...v.plan.objects};delete objects[[...pair.ids].sort((a,b)=>a-b).join('-')];await save({objects});
+      },v.enabled||!!draft);
+    }
     if(!profiles().some(p=>p.editable))node(rows,'small','Start a camera under Live to place it on the plan.');
+  }
+  function pairCoverage(grid,ids,inside){
+    // Shares of the cells that count, by how many of the pair's cameras can place a person there.
+    let both=0,one=0,total=0;
+    grid.forEach((cell,i)=>{
+      if(!inside(i))return;
+      total++;
+      const seen=ids.filter(id=>cell.includes(id)).length;
+      if(seen===2)both++;else if(seen===1)one++;
+    });
+    const percent=n=>total?Math.round(100*n/total):0;
+    return {both:percent(both),one:percent(one),none:total?100-percent(both)-percent(one):0};
+  }
+  function nextDetail(d,count,from){
+    for(let k=1;k<=count;k++){
+      const n=(from+k-1)%count+1;
+      if(!d.numbers.includes(n))return n;
+    }
+    return 0;
   }
   function showZones(){
     const p=v.plan;
@@ -643,17 +695,30 @@ window.studio=(()=>{
   }
   function renderDrawing(){
     const mark=v.mark;
+    if(mark?.objects&&draft?.kind!=='objects')draft={kind:'objects',pts:[],numbers:[],next:1};
     if(mark&&!draft)draft={kind:'register',pts:[]};
-    if(!mark&&draft?.kind==='register')draft=null;
+    if(!mark&&(draft?.kind==='register'||draft?.kind==='objects'))draft=null;
     $('planEdit').hidden=!draft;
     $('shapeTools').hidden=!!draft;
     $('drawShape').disabled=v.enabled;
     $('resizeRoom').disabled=!!draft||v.enabled;
     $('exampleRoom').disabled=!!draft||v.enabled;
     document.querySelector('main').classList.toggle('placing',!!mark);
+    document.querySelector('main').classList.toggle('placingPair',!!mark?.objects);
+    $('skipDetail').hidden=draft?.kind!=='objects';
     if(!draft)return;
     const n=draft.pts.length;
-    $('undoCam').hidden=!mark;
+    $('undoCam').hidden=!mark||!!mark.objects;
+    if(draft.kind==='objects'){
+      $('saveShape').hidden=$('venueundoPlan').hidden=false;
+      $('venueundoPlan').disabled=!n;
+      $('skipDetail').disabled=!draft.next||n+1>=mark.objects.count;
+      $('saveShape').disabled=n<4;
+      $('saveShape').textContent='Place cameras';
+      $('planStep').textContent=(draft.next?'Detail '+draft.next+' is numbered in both previews. Click where it is on this plan, or skip it. ':
+        'Every detail is marked. ')+n+' of '+mark.objects.count+' marked · 4 or more needed. Spread them across the plan. Different heights are fine.';
+      return;
+    }
     $('saveShape').hidden=$('venueundoPlan').hidden=draft.kind==='pin';
     if(draft.kind==='pin'){
       $('planStep').textContent='Click the mount position for '+profile(draft.id).name+'. This pin is a visual note only.';
@@ -670,7 +735,13 @@ window.studio=(()=>{
     if(v.mark)await apply('cancel',token());
     draft=null;update(data);
   });
-  $('venueundoPlan').onclick=()=>{draft.pts.pop();renderDrawing();draw();};
+  $('venueundoPlan').onclick=()=>{
+    $('planError').hidden=true;
+    draft.pts.pop();
+    if(draft.kind==='objects')draft.next=draft.numbers.pop();
+    renderDrawing();draw();
+  };
+  $('skipDetail').onclick=()=>{draft.next=nextDetail(draft,v.mark.objects.count,draft.next);renderDrawing();};
   $('areaType').onchange=()=>{$('areaNameWrap').hidden=$('areaType').value==='boundary';};
   $('drawShape').onclick=()=>{
     draft={kind:$('areaType').value,name:$('venueareaName').value.trim(),pts:[]};
@@ -679,21 +750,23 @@ window.studio=(()=>{
   };
   listen('saveShape',async()=>{
     const d=draft;
-    if(v.mark)await apply('register',{...token(),image:v.mark.image,floor:d.pts},'Camera linked. Check the projected edges.');
+    if(v.mark?.objects)await apply('register',{...token(),floor:Object.fromEntries(d.numbers.map((n,k)=>[String(n),d.pts[k]]))},
+      'Cameras placed. Have someone walk through the area both cameras see, so people only one camera sees can be placed too.');
+    else if(v.mark)await apply('register',{...token(),image:v.mark.image,floor:d.pts},'Camera linked. Check the projected edges.');
     else if(d.kind==='boundary')await save({boundary:d.pts});
     else await save({areas:[...v.plan.areas,{kind:d.kind,name:d.name,points:d.pts}]});
     draft=null;update(data);
   });
   listen('resizeRoom',async()=>{
     const size=[$('floorWidth').valueAsNumber*100,$('floorDepth').valueAsNumber*100].map(n=>Math.round(n*10)/10);
-    if(v.plan.boundary.length||v.plan.areas.length||Object.keys(v.plan.anchors).length||Object.keys(v.plan.pins).length){
+    if(v.plan.boundary.length||v.plan.areas.length||Object.keys(v.plan.anchors).length||Object.keys(v.plan.pins).length||Object.keys(v.plan.objects||{}).length){
       if(!confirm('Changing dimensions removes drawn zones and map registrations for this event. Continue?'))return;
     }
-    await save({size,anchors:{},pins:{},areas:[],boundary:[]});
+    await save({size,anchors:{},pins:{},objects:{},areas:[],boundary:[]});
   });
   listen('exampleRoom',async()=>{
     const display=(name,l,t,r,b)=>({kind:'product',name,points:[[l,t],[r,t],[r,b],[l,b]]});
-    await apply('new',{plan:{...v.plan,name:'L-shaped booth',size:[1219.2,670.5],pins:{},anchors:{},hours:null,marker:'',
+    await apply('new',{plan:{...v.plan,name:'L-shaped booth',size:[1219.2,670.5],pins:{},anchors:{},objects:{},hours:null,marker:'',
       boundary:[[755,0],[1219.2,0],[1219.2,670.5],[10,670.5],[10,440],[755,440]],
       areas:[display('Open A',925,0,1219.2,195),display('Open C',925,475,1219.2,670.5),
              display('Side counter',230,550,540,670.5)]}},
@@ -712,7 +785,16 @@ window.studio=(()=>{
     const r=canvas.getBoundingClientRect(),b=viewport();
     const x=((e.clientX-r.left)*1300/r.width-b.left)/b.scale,y=((e.clientY-r.top)*760/r.height-b.top)/b.scale;
     if(draft){
-      if(x<0||x>v.plan.size[0]||y<0||y>v.plan.size[1]||draft.pts.length>=(v.mark?5:36))return;
+      $('planError').hidden=true;
+      if(x<0||x>v.plan.size[0]||y<0||y>v.plan.size[1]||draft.pts.length>=(draft.kind==='objects'?16:v.mark?5:36))return;
+      if(draft.kind==='objects'){
+        if(!draft.next)return;
+        draft.numbers.push(draft.next);
+        draft.pts.push([Math.round(x*10)/10,Math.round(y*10)/10]);
+        draft.next=nextDetail(draft,v.mark.objects.count,draft.next);
+        renderDrawing();draw();
+        return;
+      }
       if(draft.kind==='pin'){
         attempt(()=>save({pins:{...v.plan.pins,[draft.id]:[Math.round(x*10)/10,Math.round(y*10)/10]}}));
         return;
@@ -1052,7 +1134,7 @@ window.studio=(()=>{
     ctx.font='24px system-ui';ctx.fillStyle='#e7f0ff';ctx.textAlign='center';
     ctx.fillText((p.size[0]/100).toFixed(3)+' m',w/2,-16);
     ctx.save();ctx.translate(-18,h/2);ctx.rotate(-Math.PI/2);ctx.fillText((p.size[1]/100).toFixed(3)+' m',0,0);ctx.restore();
-    function polygon(pts,color,name='',editing=false){
+    function polygon(pts,color,name='',editing=false,labels=null){
       if(!pts.length)return;
       ctx.strokeStyle=color;ctx.lineWidth=4;ctx.beginPath();
       pts.forEach(([x,y],k)=>ctx[k?'lineTo':'moveTo'](x*scale,y*scale));
@@ -1066,7 +1148,7 @@ window.studio=(()=>{
       }
       if(editing)pts.forEach(([x,y],i)=>{
         ctx.fillStyle=color;ctx.beginPath();ctx.arc(x*scale,y*scale,17,0,2*Math.PI);ctx.fill();
-        ctx.fillStyle='#121f34';ctx.fillText(i+1,x*scale,y*scale+8);
+        ctx.fillStyle='#121f34';ctx.fillText(labels?labels[i]:i+1,x*scale,y*scale+8);
       });
     }
     polygon(p.boundary,'#65deff');
@@ -1078,7 +1160,7 @@ window.studio=(()=>{
       ctx.fillStyle='white';ctx.fillText(id,x*scale,y*scale+8);
     }
     if(mode==='edges')paintEdges(p.boundary,scale,visible);
-    if(draft)polygon(draft.pts,'#fadb72','',true);
+    if(draft)polygon(draft.pts,'#fadb72','',true,draft.numbers);
     if(!historyMode&&mode!=='edges')for(const dot of v.dots){
       ctx.beginPath();ctx.arc(dot.x*scale,dot.y*scale,11,0,2*Math.PI);
       ctx.fillStyle=dot.staff?'#ffbf56':dot.inside?'#85ffdb':'#c2cde0';ctx.fill();
@@ -1262,7 +1344,7 @@ window.studio=(()=>{
       minimum:$('shortVisit').valueAsNumber,engaged:$('engaged').valueAsNumber});
   });
   listen('saveStaff',()=>save({marker:$('uniform').checked?$('shirt').value.slice(1):''}));
-  listen('newEvent',()=>apply('new',{plan:{...v.plan,name:'New event',cameras:[],hours:null,anchors:{},pins:{},areas:[],marker:'',boundary:[]}},'Name the new event and assign its cameras.'));
+  listen('newEvent',()=>apply('new',{plan:{...v.plan,name:'New event',cameras:[],hours:null,anchors:{},pins:{},objects:{},areas:[],marker:'',boundary:[]}},'Name the new event and assign its cameras.'));
   listen('copyEvent',async()=>{
     const image=photo;
     await apply('new',{plan:{...v.plan,name:v.plan.name.slice(0,46)+' copy'}},'Copied the setup. Check positions before counting.');

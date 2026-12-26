@@ -237,6 +237,26 @@ class DailyTest(unittest.TestCase):
         self.s.window_command(0,self.v.key,('show-delete',self.v.revision,0))
         self.assertFalse(self.d.armed or self.f.running or self.store.data)
 
+    def test_approval_from_before_object_placements_survives_the_update(self):
+        # A plan saved and approved by 0.9.14 has no list of object placements. Opening it adds an empty one.
+        del self.v.plan['objects']
+        self.enable()
+        approved=self.d.digest
+        with self.f.db as db:
+            plan=json.loads(db.execute('SELECT plan FROM shows WHERE id=?',(self.v.key,)).fetchone()[0])
+            plan.pop('objects',None)
+            db.execute('UPDATE shows SET plan=? WHERE id=?',(json.dumps(plan),self.v.key))
+        self.f.close()
+        self.open()
+        self.assertEqual(self.v.plan['objects'],{})
+        self.advance()
+        self.assertTrue(self.d.armed)
+        self.assertEqual(set(self.f.running),{1,2,3})
+        self.assertEqual(self.d.digest,approved)
+        # Placing a pair by objects is a setup change like any other.
+        with patch.dict(self.v.plan,objects={'1-2':dict(match='abc',floor={'1':[10,10]})}):
+            self.assertNotEqual(self.d.proposal()[0],approved)
+
     def test_schedule_change_in_database_invalidates_approval(self):
         self.enable()
         with self.f.db as db:

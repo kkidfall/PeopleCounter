@@ -267,7 +267,8 @@ class Fleet:
             if (self.simulated or not self.edit or location in self.floors or not job
                     or job['id']!=run or job['stop'] is not None):
                 raise ValueError('Select a running, editable preview.')
-            if self.venue.mark and self.venue.mark['camera']==location and command[0] not in ('mouse','key'):
+            if (self.venue.mark and location in self.venue.mark.get('objects',{}).get('ids',[self.venue.mark['camera']])
+                    and command[0] not in ('mouse','key')):
                 raise ValueError('Finish the floor marks first.')
             if self.alignment.locked(location) and command[0] not in ('mouse','key','clear'):
                 raise ValueError('Unlink cameras to edit individual spots.')
@@ -392,7 +393,7 @@ class Fleet:
                             del msg
                             continue
                         if msg[0]=='marks' and self.venue.mark and msg[1]==self.venue.mark['token']:
-                            if self.venue.mark['camera']==i:
+                            if self.venue.mark['camera']==i and 'objects' not in self.venue.mark:
                                 self.venue.mark['image']=[list(p) for p in msg[2]]
                             continue
                         if msg[0]=='quality':

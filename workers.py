@@ -64,6 +64,7 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
         last_spots = None
         preview_at = 0
         marks_sent = None
+        heads = None
         sample=sample_key=None
         while True:
             if pipe.poll(max(0, next_frame-time.monotonic())):
@@ -149,7 +150,7 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                         feature.fill(0)
                     del feature
             if panel.venue and panel.venue['enabled'] and not processing.moved and now>=foot_at:
-                samples=foot_samples(view,boxes,panel.venue['marker'])
+                samples=foot_samples(view,boxes,panel.venue['marker'],panel.venue.get('heads'))
                 epoch=panel.venue.get('compare')
                 if (epoch is not None and native and type(source)==int and review_at<=now<panel.venue['review_until']
                         and time.time()<panel.venue.get('wall_end',float('inf'))):
@@ -204,8 +205,12 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                     marks_sent=marks
             if panel.booth_total:
                 from booth import boundary_events
+                if heads is None:
+                    from sightline import Heads
+                    heads=Heads()
+                heads.observe(now,boxes)
                 key,boundary_source=panel.booth_total
-                observed=boundary_events(panel,boundary_source)
+                observed=boundary_events(panel,boundary_source,heads.trail)
                 if observed:
                     pipe.send(('booth-events',key,now,observed))
             for gen,(secondary,areas,_) in panel.projections.items():

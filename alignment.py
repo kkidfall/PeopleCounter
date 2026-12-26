@@ -1,10 +1,11 @@
-"""User-defined common floor plane. Clicks and projection commands stay on local IPC."""
+"""Camera pairs: a common floor plane, matched points or matched objects. Clicks stay on local IPC."""
 import json
 import time
 from dataclasses import dataclass
 from walk_align import Walk,WINDOW,five_points
 
 from booth import fit_points, project as map_point
+from sightline import LIMIT as POINT_LIMIT, fit_any, sight
 from agreement import Agreement
 from floor import Floor, points, transform
 from auto_align import check_marks, suggest, UNIT
@@ -94,7 +95,8 @@ class Alignment:
             return None
         data=dict(revision=self.revision,choices=[i for i in eligible if self.ready(i)],warning=self.warning,
                   active=bool(self.selected and self.live_link(self.links[self.selected])),draft=None,plan=None,selected=self.selected,
-                  plans=[dict(key=k,ids=l.layout['ids'],active=self.live_link(l),landmarks=bool(l.layout.get('landmarks')),warning=l.warning)
+                  plans=[dict(key=k,ids=l.layout['ids'],active=self.live_link(l),landmarks=bool(l.layout.get('landmarks')),
+                              objects=bool(l.layout.get('objects')),warning=l.warning)
                          for k,l in self.links.items()])
         if self.selected and not self.draft:
             data['warning']=self.warning or self.links[self.selected].warning
@@ -109,10 +111,10 @@ class Alignment:
             data['warning']=self.warning
             issue=self.issue()
             data['draft']=dict(ids=self.draft['ids'],assist=self.assist,automatic=self.automatic,method=self.method,
-                               walking=bool(self.walk),
+                               walking=bool(self.walk),testing=self.testing,
                                hints=self.hints,fit=self.fit,issue=issue,counts=[len(v['marks']) for v in views])
         if self.layout:
-            data['plan']={k:v for k,v in self.layout.items() if k not in ('views','matrices')}
+            data['plan']={k:v for k,v in self.layout.items() if k not in ('views','matrices','fundamental')}
         return data
 
     def issue(self):
@@ -162,14 +164,16 @@ class Alignment:
                 if self.method=='points':
                     self.issue()
                 elif self.method=='landmarks':
-                    self.fit=self.matrices=None
+                    self.fit=self.matrices=self.fundamental=None
                     self.point_issue=''
                     counts=[len(v['marks']) for v in self.draft['views']]
                     if counts[0]==counts[1] and counts[0]>=3:
                         try:
-                            self.matrices,self.fit=fit_points(self.draft['views'])
+                            self.matrices,self.fundamental,self.fit=fit_any(self.draft['views'])
                         except ValueError as exc:
                             self.point_issue=str(exc)
+                    # Five points on one surface keep the earlier behaviour: the next click tests the mapping.
+                    self.set_testing(bool(self.matrices) and counts==[5,5])
             elif kind=='step' and self.walk:
                 self.walk.add(index,*item)
             elif kind=='features' and self.automatic and self.samples is not None:
@@ -177,6 +181,15 @@ class Alignment:
                 self.hints[index]='Comparing views…'
                 if len(self.samples)==2:
                     self.propose()
+            elif kind=='probe' and self.method=='landmarks' and self.fit and self.fundamental:
+                other=self.draft['ids'][1-index]
+                ends=sight(self.fundamental,item,self.draft['views'][1-index]['size'],reverse=index==1)
+                if ends:
+                    self.warning=''
+                    self.send(i,'dot',(token,item))
+                    self.send(other,'ray',(token,ends))
+                else:
+                    self.warning='That detail lies outside the other view.'
             elif kind=='probe' and self.method=='landmarks' and self.fit:
                 mapped=map_point(self.matrices[index],item)
                 w,h=self.draft['views'][1-index]['size']
@@ -251,10 +264,18 @@ class Alignment:
             self.send(i,'dot',(self.revision,tuple(map(round,xy))))
         self.hints=['Check the same floor point in both views']*2
 
+    def set_testing(self,enabled):
+        """In test mode a click shows where a detail lands in the other view instead of adding a point."""
+        if enabled!=self.testing:
+            self.testing=enabled
+            for i in self.draft['ids']:
+                self.send(i,'probe-mode',(self.revision,enabled))
+
     def start_draft(self,method,assist=False):
         self.method=method
         self.point_issue=''
-        self.matrices=None
+        self.matrices=self.fundamental=None
+        self.testing=False
         automatic=method in ('walk','features')
         self.warning=''
         self.automatic,self.assist=automatic,assist
@@ -270,6 +291,8 @@ class Alignment:
             command={'landmarks':'landmarks','features':'find-overlap','walk':'walk','points':'five',
                      'manual':'mark-assisted' if assist else 'mark'}[method]
             self.send(i,command,self.revision)
+            if method=='landmarks':
+                self.send(i,'mark-limit',(self.revision,POINT_LIMIT))
 
     def apply(self,msg):
         with self.f.lock:
@@ -342,6 +365,12 @@ class Alignment:
                 if action in ('manual','points','landmarks','walk','retry') and self.automatic:
                     self.start_draft(self.method if action=='retry' else action,action=='manual')
                     return
+                if action=='test' and self.method=='landmarks':
+                    enabled=msg.get('enabled')
+                    if type(enabled) is not bool or enabled and not self.fit:
+                        raise ValueError('Match the points first, then test a detail.')
+                    self.set_testing(enabled)
+                    return
                 if action=='undo' and not self.automatic:
                     i=msg.get('camera')
                     if type(i)!=int or i not in self.draft['ids']:
@@ -359,7 +388,9 @@ class Alignment:
                         if (not self.fit or msg.get('confirmed') is not True or
                                 msg.get('count')!=self.fit['matches']):
                             raise ValueError(self.point_issue or 'Check the matching numbers and confirm again.')
-                        self.save(dict(**self.draft,landmarks=True,fit=self.fit,matrices=self.matrices,areas=[]))
+                        model=(dict(matrices=self.matrices) if self.matrices else
+                               dict(fundamental=self.fundamental,objects=True))
+                        self.save(dict(**self.draft,landmarks=True,fit=self.fit,areas=[],**model))
                         return
                     needed=5 if self.method=='points' else 4
                     if any(len(v['marks'])!=needed for v in self.draft['views']):
@@ -395,7 +426,7 @@ class Alignment:
                                    matrices=matrices,fit=fit))
                     return
                 if self.layout.get('landmarks'):
-                    raise ValueError('This pair matches floor points only. Set counting boundaries under the previews.')
+                    raise ValueError('This pair matches points only. Set counting boundaries under the previews.')
                 areas=self.layout['areas'].copy()
                 if action=='add':
                     _,name=validate_command(msg)

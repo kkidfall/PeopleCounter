@@ -98,7 +98,10 @@ class Daily:
             raise ValueError('Saved samples must cover the final closing. Retention cannot extend automatically.')
         views=[(i,f.cameras.bound[i][0],v.maps[i].size,v.maps[i].forward,
                 f.quality.options(i),f.health.options.get(i)) for i in sorted(v.maps)]
-        payload=json.dumps([v.key,p,views,team],sort_keys=True,separators=(',',':'))
+        # A plan with no object placements reads as it did before they existed, so an approval
+        # given by an earlier version stays valid after an update.
+        saved=p if p.get('objects') else {k:x for k,x in p.items() if k!='objects'}
+        payload=json.dumps([v.key,saved,views,team],sort_keys=True,separators=(',',':'))
         digest=hashlib.sha256(payload.encode()).hexdigest()
         windows=', '.join(day+' '+'-'.join(w) for day,w in zip('Mon Tue Wed Thu Fri Sat Sun'.split(),
                                                                hours['days']) if w)

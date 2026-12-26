@@ -324,7 +324,7 @@ class Processing:
         self.moved=self.unstable>=2
 
 
-def foot_samples(view,boxes,marker):
+def foot_samples(view,boxes,marker,heads=False):
     from counter import footpoint
     samples=[]
     for box in boxes[:80]:
@@ -336,5 +336,6 @@ def foot_samples(view,boxes,marker):
             target=np.array(list(bytes.fromhex(marker))[::-1],dtype=np.int16)
             if chest.size:
                 match=bool((np.abs(chest.astype(np.int16)-target).max(axis=2)<36).mean()>.24)
-        samples.append((*footpoint(box,.025),match))
+        # Pairs placed on the map by objects locate a person from the top of the box in both views.
+        samples.append((*footpoint(box,.025),match,(box[0]+box[2])/2,box[1]) if heads else (*footpoint(box,.025),match))
     return samples

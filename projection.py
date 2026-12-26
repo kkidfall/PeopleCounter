@@ -98,7 +98,8 @@ def routes(links):
     direct={}
     for link in links:
         layout=link.layout
-        if not layout.get('landmarks'):
+        # Object matches relate a point to a line, so a drawing cannot be copied across them.
+        if not layout.get('landmarks') or not layout.get('matrices'):
             continue
         i,j=layout['ids']
         a,b=layout['views']

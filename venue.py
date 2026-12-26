@@ -10,6 +10,8 @@ import rehearsal
 import event_archive
 
 from booth import fit_points, project
+from placement import MINIMUM as PLACED, build, fingerprint, key as pair_key
+from sightline import LIMIT as DETAILS
 from counter import Polygon
 from floor import points
 from operating import check_hours, occurrence
@@ -19,7 +21,7 @@ from staff_review import StaffReview
 from show_staff import closing_time
 from health import detection_region,MapTiming,SampleSync
 
-DEFAULT=dict(name='Trade show',size=[1219.2,670.5],boundary=[],areas=[],anchors={},pins={},cameras=[],
+DEFAULT=dict(name='Trade show',size=[1219.2,670.5],boundary=[],areas=[],anchors={},pins={},objects={},cameras=[],
              minimum=5,engaged=30,marker='',hours=None,brand='People Counter')
 LIMIT=8
 STATS=('entered departed staff_in staff_out moved_in moved_out auto_in auto_out restored_in restored_out '
@@ -62,8 +64,10 @@ def fit(anchor,size):
 
 
 def validate(data,feeds):
-    check(isinstance(data,dict) and set(data)==set(DEFAULT))
-    plan=dict(data)
+    check(isinstance(data,dict))
+    # Plans saved before cameras could be placed by objects have no entry for them.
+    plan={'objects':{},**data}
+    check(set(plan)==set(DEFAULT))
     for key in ['name','brand']:
         plan[key]=label(plan[key])
     size=plan['size']
@@ -96,6 +100,19 @@ def validate(data,feeds):
     for i,anchor in data['anchors'].items():
         check(i in map(str,cams) and isinstance(anchor,dict))
         plan['anchors'][i]=fit(anchor,size)[0]
+    marked=plan['objects']
+    check(isinstance(marked,dict) and len(marked)<=LIMIT)
+    plan['objects']={}
+    for name,entry in marked.items():
+        check(isinstance(name,str) and isinstance(entry,dict) and set(entry)=={'floor','match'})
+        ids=name.split('-')
+        check(len(ids)==2 and all(x.isdigit() and len(x)<6 for x in ids) and name==pair_key(map(int,ids)))
+        floor,match=entry['floor'],entry['match']
+        check(isinstance(floor,dict) and PLACED<=len(floor)<=DETAILS and
+              all(isinstance(k,str) and k.isdigit() and 1<=int(k)<=DETAILS and str(int(k))==k for k in floor))
+        check(isinstance(match,str) and len(match)==12 and all(c in '0123456789abcdef' for c in match))
+        if all(int(x) in cams for x in ids):
+            plan['objects'][name]=dict(match=match,floor={k:coords([floor[k]],size)[0] for k in sorted(floor,key=int)})
     if plan['hours'] is not None:
         check(isinstance(plan['hours'],dict))
         plan['hours']=check_hours(plan['hours'])
@@ -179,7 +196,61 @@ class Map:
         return edges
 
 
+class Rows(list):
+    """Map positions from one camera read, with the box tops that pairs placed by objects need."""
+    def __init__(self,*rows):
+        super().__init__(*rows)
+        self.heads=[]
+
+
+class PairMap:
+    """One camera of a pair placed on the map by objects.
+
+    The pair works out positions together. A person both cameras see is located in space.
+    A person only this camera sees is placed where its line of sight meets head level.
+    """
+    overlay=Map.overlay
+
+    def __init__(self,place,camera):
+        self.place=place
+        self.which=place.ids.index(camera)
+        self.partner=place.ids[1-self.which]
+        self.size=list(place.sizes[self.which])
+        # Stands in for a floor map's matrix wherever a setup is fingerprinted: the match and its plan marks.
+        self.forward=place.name
+        self.origin=camera
+        self.quality=dict(place.quality,partner=self.partner)
+        self.other=None
+
+    def at(self,p):
+        return None
+
+    def pixel(self,p):
+        """Where a map position appears in this camera at head level."""
+        return self.place.pixel(p,self.which)
+
+    def inside(self,p,which,region):
+        q=self.place.pixel(p,which)
+        x,y,r,b=region or (0,0,*self.place.sizes[which])
+        return bool(q and x<=q[0]<r and y<=q[1]<b)
+
+    def visible(self,p,region=None):
+        """Whether this camera can place a person here, with its partner or by itself."""
+        return bool(self.inside(p,self.which,region) and
+                    (self.inside(p,1-self.which,self.other) or self.place.alone(p,self.which)))
+
+    def span(self,a,b,region=None,pad=40):
+        steps=[k/24 for k in range(25)]
+        seen=[k for k in steps if self.visible((a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k),region)]
+        return (seen[0],seen[-1]) if len(seen)>1 else None
+
+
+def object_link(links,ids):
+    return next((x for x in links if x.layout.get('objects') and sorted(x.layout['ids'])==sorted(ids)),None)
+
+
 def registrations(plan,links):
+    links=list(links)
     maps={}
     for key,anchor in plan['anchors'].items():
         i=int(key)
@@ -211,6 +282,19 @@ def registrations(plan,links):
                     maps[j]=Map(dict(size=list(size),image=[image],floor=[floor]),(forward,back),
                                 dict(model='Linked',matches=len(paths[i,j]),error=None),i)
                     break
+    # Pairs matched by objects, with some of their details marked on this map.
+    for name,entry in plan.get('objects',{}).items():
+        link=object_link(links,map(int,name.split('-')))
+        if not link or fingerprint(link.layout)!=entry['match']:
+            continue
+        try:
+            place=build(link.layout,entry['floor'],plan['size'])
+        except ValueError:
+            continue
+        # A camera that already has its own map keeps it and only lends its view to the pair.
+        for i in place.ids:
+            if i not in maps:
+                maps[i]=PairMap(place,i)
     return maps
 
 
@@ -304,10 +388,11 @@ class Venue:
            PRIMARY KEY(event,stamp));
         CREATE TABLE IF NOT EXISTS show_restored(event INT,stamp INT,restored_in INT,restored_out INT,
            PRIMARY KEY(event,stamp));
+        CREATE TABLE IF NOT EXISTS head_levels(name TEXT PRIMARY KEY,level REAL);
         """)
         row=db.execute('SELECT id,plan FROM shows WHERE selected=1').fetchone()
         if row:
-            self.key,self.plan=row[0],{'pins':{},**json.loads(row[1])}
+            self.key,self.plan=row[0],{'pins':{},'objects':{},**json.loads(row[1])}
         else:
             self.plan=json.loads(json.dumps(DEFAULT))
             self.key=db.execute('INSERT INTO shows(name,plan,selected) VALUES(?,?,1)',
@@ -342,27 +427,61 @@ class Venue:
         self.maps=registrations(self.plan,self.f.alignment.links.values())
         self.visits=None
         self.recovery=None
-        self.grid=[]
-        self.overlays={}
         self.cached_day=None
         p=self.plan
-        for i,m in self.maps.items():
-            self.overlays[i]=m.overlay(p)
-        regions={i:detection_region(m.size,self.f.health.options.get(i,{}),self.f.feeds[i].get('region'))
-                 for i,m in self.maps.items() if i in self.f.feeds}
-        boundary=p['boundary']
-        self.edge_spans={i:[m.span(a,b,regions.get(i)) for a,b in zip(boundary,boundary[1:]+boundary[:1])]
-                         for i,m in self.maps.items()}
-        if boundary:
+        regions=self.regions={i:detection_region(m.size,self.f.health.options.get(i,{}),self.f.feeds[i].get('region'))
+                              for i,m in self.maps.items() if i in self.f.feeds}
+        self.pairs={i:m for i,m in self.maps.items() if isinstance(m,PairMap)}
+        self.head_cameras={i for m in self.pairs.values() for i in m.place.ids}
+        self.levels={}
+        self.level_due=0
+        for m in self.pairs.values():
+            m.other=regions.get(m.partner)
+            place=m.place
+            if place.name not in self.levels:
+                row=self.f.db.execute('SELECT level FROM head_levels WHERE name=?',(place.name,)).fetchone()
+                if row and place.seed is None:
+                    place.seed=row[0]
+                self.levels[place.name]=place.level()
+        if p['boundary']:
             self.visits=Visits(p['size'],Polygon(points(p['boundary']),8),
                      [(z['kind'],z['name'],Polygon(points(z['points']),3)) for z in p['areas']],
                      p['minimum'],p['engaged'],visible=lambda i,p:self.maps[i].visible(p,regions.get(i)))
+        self.survey()
+        self.attach()
+
+    def survey(self):
+        """What each camera covers on the plan and where the plan's edges fall in its preview."""
+        p,regions=self.plan,self.regions
+        self.overlays={i:m.overlay(p) for i,m in self.maps.items()}
+        boundary=p['boundary']
+        self.edge_spans={i:[m.span(a,b,regions.get(i)) for a,b in zip(boundary,boundary[1:]+boundary[:1])]
+                         for i,m in self.maps.items()}
+        self.grid=[]
         w,h=p['size']
         for y in range(GRID[1]):
             for x in range(GRID[0]):
                 point=((x+.5)*w/GRID[0],(y+.5)*h/GRID[1])
                 self.grid.append([i for i,m in self.maps.items() if m.visible(point,regions.get(i))])
-        self.attach()
+
+    def keep_levels(self):
+        """Store the usual head level of each placed pair so a restart places single views at once."""
+        now=self.f.clock()
+        if now<self.level_due:
+            return
+        self.level_due=now+5
+        changed=False
+        for place in {id(m.place):m.place for m in self.pairs.values()}.values():
+            level,old=place.level(),self.levels.get(place.name)
+            if level is not None and (old is None or abs(level-old)>=3):
+                with self.f.db as db:
+                    db.execute('INSERT OR REPLACE INTO head_levels VALUES(?,?)',(place.name,level))
+                self.levels[place.name]=level
+                changed=True
+        if changed:
+            # Single-camera coverage and the head-height outline both depend on this level.
+            self.survey()
+            self.attach()
 
     def attach(self):
         for i,job in self.f.running.items():
@@ -373,6 +492,7 @@ class Venue:
             spec=None
             if valid:
                 spec=dict(edges=self.overlays[i],enabled=self.enabled,marker=self.plan['marker'],revision=self.revision,
+                          heads=i in self.head_cameras,
                           compare=self.staff.epoch if self.staff.scanning else None,
                           review_until=self.staff.ends if self.staff.scanning else 0,
                           wall_end=self.staff.wall_end if self.staff.scanning else 0)
@@ -382,7 +502,8 @@ class Venue:
 
     def stop_mark(self):
         if self.mark:
-            self.f.alignment.send(self.mark['camera'],'mark',None)
+            for i in self.mark.get('objects',{}).get('ids',[self.mark['camera']]):
+                self.f.alignment.send(i,'mark',None)
             self.mark=None
 
     def finish(self,i):
@@ -401,7 +522,7 @@ class Venue:
                 self.staff.message='Camera stopped. Map paused. Check all cameras, restart the map and resume staff exclusion.'
             else:
                 self.attach()
-        if self.mark and self.mark['camera']==i:
+        if self.mark and i in self.mark.get('objects',{}).get('ids',[self.mark['camera']]):
             self.stop_mark()
         self.samples.pop(i,None)
         self.sync.queues.pop(i,None)
@@ -416,13 +537,16 @@ class Venue:
         if stamp<=self.samples.get(i,(-1,))[0] or not 0<=self.f.clock()-stamp<SampleSync.MAX_AGE:
             return
         view=self.maps[i]
-        projected=[]
+        projected=Rows()
         self.staff.expire()
         possible=self.staff.matches(epoch,queries,stamp)
-        for n,(x,y,marker) in enumerate(feet[:80]):
+        for n,(x,y,marker,*head) in enumerate(feet[:80]):
+            flag=marker or possible.get(n,False)
+            if len(head)==2 and i in self.head_cameras:
+                projected.heads.append((*head,flag))
             p=view.at((x,y))
             if p and all(-150<=c<=edge+150 for c,edge in zip(p,self.plan['size'])):
-                projected.append((p,marker or possible.get(n,False)))
+                projected.append((p,flag))
         self.samples[i]=stamp,projected
         self.sync.add(i,stamp,projected)
 
@@ -454,6 +578,22 @@ class Venue:
             return
         selected,raw=batch
         fresh={i:row for i,(_,row) in selected.items()}
+        # Cameras placed by objects work out positions with their partner: in space where
+        # both see a head, and from one line of sight at head level where only one does.
+        located={}
+        for i,m in self.pairs.items():
+            if i not in fresh:
+                continue
+            place=m.place
+            if id(place) not in located:
+                views=[fresh.get(k) for k in place.ids]
+                located[id(place)]=place.locate(*[v.heads if isinstance(v,Rows) else None for v in views],
+                                                max(selected[k][0] for k in place.ids if k in selected))
+        for i,m in self.pairs.items():
+            if i in fresh:
+                fresh[i]=located[id(m.place)][m.which]
+        if self.pairs:
+            self.keep_levels()
         if not fresh and (not self.visits.items or now-self.last<SampleSync.MAX_AGE):
             return
         stamps={i:s for i,(s,_) in selected.items()}
@@ -691,6 +831,8 @@ class Venue:
         check(type(recover)==bool)
         if recover and (len(self.maps)<2 or self.f.daily.armed or rehearsal.mode(self)!='Off'):
             raise ValueError('Recovery requires at least two mapped cameras, manual startup and staff features off.')
+        if recover and self.pairs:
+            raise ValueError('Overlap recovery is not available with cameras placed by objects.')
         if not self.visits or not self.maps or set(self.maps)!=set(self.plan['cameras']):
             raise ValueError('Map each camera and draw the booth perimeter first.')
         if not all(self.ready(i) for i in self.maps):
@@ -815,6 +957,24 @@ class Venue:
                 self.stop_mark()
             elif action=='undo':
                 f.alignment.send(i,'unmark',self.mark['token'])
+            elif 'objects' in self.mark:
+                pair=self.mark['objects']
+                if action=='register':
+                    link=object_link(f.alignment.links.values(),pair['ids'])
+                    floor=msg.get('floor')
+                    check(link and fingerprint(link.layout)==pair['match'] and isinstance(floor,dict)
+                          and all(isinstance(k,str) and k.isdigit() and 1<=int(k)<=pair['count'] for k in floor))
+                    if len(floor)<PLACED:
+                        raise ValueError(f'Mark at least {PLACED} of the numbered details on the map.')
+                    name=pair_key(pair['ids'])
+                    plan=validate(dict(self.plan,objects={**self.plan['objects'],name:dict(floor=floor,match=pair['match'])}),
+                                  f.feeds)
+                    # Raises with the detail to check when the marks and the camera match disagree.
+                    build(link.layout,plan['objects'][name]['floor'],plan['size'])
+                    self.save(plan)
+                    self.stop_mark()
+                elif action!='undo':
+                    raise ValueError('Finish or cancel the map marks first.')
             elif action=='register':
                 check(self.mark['image']==msg.get('image'))
                 anchor=dict(size=self.mark['size'],image=self.mark['image'],floor=msg.get('floor'))
@@ -846,13 +1006,29 @@ class Venue:
             self.mark=dict(token=str(time.monotonic_ns()),camera=i,run=msg['run'],image=[],
                            size=list(f.running[i]['dims']))
             f.alignment.send(i,'landmarks',self.mark['token'])
+        elif action=='place':
+            ids=msg.get('pair')
+            check(isinstance(ids,list) and len(ids)==2 and all(type(i)==int for i in ids))
+            link=object_link(f.alignment.links.values(),ids)
+            check(link and all(i in self.plan['cameras'] and f.alignment.ready(i) and not f.alignment.locked(i) for i in ids))
+            ids=list(link.layout['ids'])
+            check(msg.get('runs')==[f.running[i]['id'] for i in ids])
+            views=link.layout['views']
+            if any(tuple(f.running[i]['dims'])!=tuple(view['size']) for i,view in zip(ids,views)):
+                raise ValueError('A preview changed size since these cameras were matched. Match them again.')
+            token=str(time.monotonic_ns())
+            self.mark=dict(token=token,camera=ids[0],run=f.running[ids[0]]['id'],image=[],size=list(views[0]['size']),
+                           objects=dict(ids=ids,count=len(views[0]['marks']),match=fingerprint(link.layout)))
+            for i,view in zip(ids,views):
+                f.alignment.send(i,'landmarks',token)
+                f.alignment.send(i,'pinned',(token,[[round(x),round(y)] for x,y in view['marks']]))
         elif action=='switch':
             key=msg.get('key')
             check(type(key)==int and 0<key<2**53)
             with f.db as db:
                 row=db.execute('SELECT plan FROM shows WHERE id=?',(key,)).fetchone()
                 check(row)
-                plan=validate({'pins':{},**json.loads(row[0])},f.feeds)
+                plan=validate({'pins':{},'objects':{},**json.loads(row[0])},f.feeds)
                 db.execute('UPDATE shows SET selected=(id=?)',(key,))
             self.key=key
             self.plan=plan
@@ -881,12 +1057,22 @@ class Venue:
             except OSError:
                 pass
         recovery=self.testing['backup'] if self.testing and self.testing['comparison'] else self.recovery
+        matched=[]
+        for link in self.f.alignment.links.values():
+            if link.layout.get('objects'):
+                ids=list(link.layout['ids'])
+                entry=self.plan['objects'].get(pair_key(ids))
+                current=bool(entry and entry['match']==fingerprint(link.layout))
+                matched.append(dict(ids=ids,count=len(link.layout['views'][0]['marks']),marked=len(entry['floor']) if current else 0,
+                                    stale=bool(entry and not current),
+                                    placed=any(m.place.ids==ids for m in self.pairs.values()),
+                                    level=any(m.place.ids==ids and m.place.level() is not None for m in self.pairs.values())))
         return dict(daily=self.f.daily.state(),recovery=bool(self.recovery),edgeSpans=self.edge_spans,
                     rejoined=self.visits.rejoined if self.open_now() and self.visits else 0,
                     offsets=self.visits.offsets.summary() if self.open_now() and self.visits else [],
                     timing=self.timing.state(self.f.clock(),self.maps) if self.open_now() else None,
                     recoveryReady=bool(recovery and recovery.ready and self.f.clock()-recovery.last<.45),
-                    space=space,event=self.key,revision=self.revision,plan=self.plan,enabled=self.enabled,
+                    space=space,event=self.key,revision=self.revision,plan=self.plan,enabled=self.enabled,pairs=matched,
                     active=self.open_now(),mark=self.mark,grid=self.grid,shape=GRID,dots=dots,
                     today=self.today(),review=self.staff.state(),exclusionPaused=self.exclusion_paused,testing=len(self.testing['manual'])+len(self.testing['staff_taps']) if self.testing else None,
                     trial=rehearsal.live(self.testing,self.f.clock()) if self.testing else None,

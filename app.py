@@ -134,7 +134,10 @@ class Panel:
         self.motion = None
         self.assist = False
         self.automatic = False
-        self.probe=self.dot=None
+        self.probe=self.dot=self.ray=None
+        self.mark_limit=5
+        self.probing=False
+        self.pinned=False
         self.features = []
         self.marks = []
         self.shared = []
@@ -215,7 +218,10 @@ class Panel:
                 from walk_align import Motion
                 self.motion=Motion()
                 self.last_step=-1
-            self.probe=self.dot=None
+            self.probe=self.dot=self.ray=None
+            self.mark_limit=5
+            self.probing=False
+            self.pinned=False
             self.message=''
             self.features=[]
             self.marks=[]
@@ -229,6 +235,33 @@ class Panel:
             token,point=value
             if (self.automatic or self.landmarks) and token==self.marking:
                 self.dot=point
+                self.ray=None
+            return
+        if action=='ray':
+            # Object matches place a detail somewhere along a line in the other view.
+            token,ends=value
+            if self.landmarks and token==self.marking:
+                self.ray=ends
+                self.dot=None
+            return
+        if action=='mark-limit':
+            token,limit=value
+            if self.landmarks and token==self.marking:
+                self.mark_limit=limit
+            return
+        if action=='probe-mode':
+            token,enabled=value
+            if self.landmarks and token==self.marking:
+                self.probing=enabled
+                if not enabled:
+                    self.dot=self.ray=None
+            return
+        if action=='pinned':
+            # Saved details shown by number while they are marked on the booth map. Not editable here.
+            token,marks=value
+            if self.landmarks and token==self.marking:
+                self.marks=[tuple(p) for p in marks]
+                self.pinned=True
             return
         if action=='suggest':
             token,marks=value
@@ -236,9 +269,9 @@ class Panel:
                 self.marks=marks
             return
         if action=='unmark':
-            if not self.automatic and value==self.marking and self.marks:
+            if not self.automatic and not self.pinned and value==self.marking and self.marks:
                 self.marks.pop()
-                self.dot=None
+                self.dot=self.ray=None
             return
         if (self.marking or self.show_shared) and action not in ('mouse','key','clear'):
             return
@@ -275,9 +308,9 @@ class Panel:
 
     def edit(self,key):
         if (self.marking or self.show_shared) and key not in (76,108,67,99):
-            if self.marking and not self.automatic and key in (8,127) and self.marks:
+            if self.marking and not self.automatic and not self.pinned and key in (8,127) and self.marks:
                 self.marks.pop()
-                self.dot=None
+                self.dot=self.ray=None
             return
         if key in (76,108):
             self.labels_visible = not self.labels_visible
@@ -349,10 +382,14 @@ class Panel:
         y -= HEADER
         point = max(0, min(self.width-1, x)), max(0, min(self.height-1, y))
         if self.marking:
-            if (self.automatic or self.landmarks and len(self.marks)==5) and self.marks and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height:
+            if self.pinned:
+                return
+            testing=self.landmarks and (self.probing or len(self.marks)==self.mark_limit)
+            if (self.automatic or testing) and self.marks and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height:
                 self.probe=point
-            if (not self.automatic and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height and 0<=x<self.width
-                    and len(self.marks)<(5 if self.numbered else 4)):
+            limit=self.mark_limit if self.landmarks else 5 if self.numbered else 4
+            if (not self.automatic and not testing and event==self.cv.EVENT_LBUTTONDOWN and 0<=y<self.height and 0<=x<self.width
+                    and len(self.marks)<limit):
                 self.marks.append(self.snap(point) if self.assist else point)
             return
         if self.corners is not None:
@@ -418,13 +455,20 @@ class Panel:
                 self.message=(f'Click floor point {len(self.marks)+1}' if len(self.marks)<4 else
                               'Click point 5 inside the outline' if len(self.marks)==4 else 'Check point 5 in alignment')
             if self.landmarks:
-                self.message=(f'Click matching point {len(self.marks)+1}   |   3 to 5 floor details' if len(self.marks)<3
-                              else f'{len(self.marks)} points   |   Save or add another' if len(self.marks)<5
+                full=len(self.marks)>=self.mark_limit
+                self.message=('Click any detail to see where it lands in the other view' if self.probing or full and self.mark_limit>5
+                              else f'Click matching point {len(self.marks)+1}   |   the same detail in both views' if len(self.marks)<3
+                              else f'{len(self.marks)} points   |   Save or add another' if not full
                               else 'Click another detail to check the mapping')
+            if self.pinned:
+                self.message='Mark these numbered details on the booth map'
             if self.automatic:
                 self.message=('Click a floor detail inside A-D to compare' if self.marks else
                               'Walk a wide loop in both cameras' if self.motion else 'See alignment panel')
             if self.automatic or self.landmarks:
+                if self.ray:
+                    cv.line(view,*self.ray,(30,24,16),5,cv.LINE_AA)
+                    cv.line(view,*self.ray,(255,210,10),2,cv.LINE_AA)
                 if self.dot:
                     cv.circle(view,self.dot,11,(30,24,16),5,cv.LINE_AA)
                     cv.circle(view,self.dot,11,WHITE,2,cv.LINE_AA)

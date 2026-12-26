@@ -22,13 +22,13 @@ from desktop.fetch import DOWNLOADS, LOCK, verify
 from desktop.icon import icon
 
 HERE = ROOT/'desktop'
-VERSION = '0.9.14'
+VERSION = '0.9.15'
 WIN_SETUP = f'PeopleCounter-{VERSION}-win-x64.exe'
 ELECTRON = 'electron-v45.8.2-win32-x64.zip'
 ELECTRON_SHA = '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3'
 ELECTRON_FILES = ('main.cjs','preload.cjs','protocol.cjs','bundle.cjs')
 DIST = ROOT/'dist'/VERSION
-MODULES = ('quality alignment operating reports agreement app association calibrate counter dashboard detector devices fleet floor auto_align walk_align booth projection venue visits spatial rehearsal health staff_review show_staff daily event_report event_archive station_lab monitor faults '
+MODULES = ('quality alignment operating reports agreement app association calibrate counter dashboard detector devices fleet floor auto_align walk_align booth projection venue visits spatial rehearsal health staff_review show_staff daily event_report event_archive station_lab monitor faults sightline placement '
            'passage station steady tracking trends windows_devices workers').split()
 OMIT = {'site-packages','__pycache__','ensurepip','venv','idlelib','turtledemo','tkinter','test'}
 
@@ -287,7 +287,7 @@ def mac(work):
                     '-o',str(contents/'MacOS/PeopleCounter')],check=True)
     info = dict(CFBundleDisplayName='People Counter',CFBundleName='People Counter',
                 CFBundleExecutable='PeopleCounter',CFBundleIdentifier='local.peoplecounter.desktop',
-                CFBundleVersion='30',CFBundleShortVersionString=VERSION,CFBundlePackageType='APPL',
+                CFBundleVersion='31',CFBundleShortVersionString=VERSION,CFBundlePackageType='APPL',
                 CFBundleIconFile='counter.icns',LSMinimumSystemVersion='14.0',
                 NSHighResolutionCapable=True,
                 NSAppTransportSecurity={'NSExceptionDomains': {

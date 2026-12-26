@@ -8,8 +8,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT=Path(__file__).resolve().parents[1]
-OLD='0.9.13'
-NEW='0.9.14'
+OLD='0.9.14'
+NEW='0.9.15'
 
 
 def engine(version):
@@ -160,10 +160,14 @@ if __name__=='__main__':
             def inspect(version,mode,name='fixture.db'):
                 return json.loads(subprocess.check_output([engine(version),'-I','-S','-B',__file__,
                                                           mode,str(Path(folder)/name)]))
+            def carried(record):
+                # 0.9.15 gives a plan saved by 0.9.14 an empty list of object placements. Nothing else may change.
+                assert 'objects' not in record['plan']
+                return dict(record,plan=dict(record['plan'],objects={}))
             old=inspect(OLD,'seed')
-            assert old==inspect(NEW,'open')==inspect(NEW,'reopen')
+            assert carried(old)==inspect(NEW,'open')==inspect(NEW,'reopen')
             team=inspect(OLD,'seed','team.db')
-            assert team==inspect(NEW,'open','team.db')==inspect(NEW,'reopen','team.db')
+            assert carried(team)==inspect(NEW,'open','team.db')==inspect(NEW,'reopen','team.db')
             for mode,phase in runpy.run_path(str(ROOT/'desktop/rehearse_schedule.py'))['PHASES'].items():
                 assert inspect(OLD if mode=='seed' else NEW,mode,'scheduled.db')==phase
             print('Existing approval preserved. Skip, wait, missing device, three simulated cameras, staff startup, recovery and expiry passed.')

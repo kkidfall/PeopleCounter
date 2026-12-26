@@ -74,11 +74,17 @@ def fit_points(views):
 
 
 class Maps:
-    """Prefer a direct registration. Otherwise compose two through the middle view."""
+    """Prefer a direct registration. Otherwise compose two through the middle view.
+
+    A pair matched by objects has no point-to-point mapping. Its crossings are compared
+    along sight lines instead, and it cannot stand in as a middle view.
+    """
     def __init__(self,ids,layouts):
         self.ids=tuple(ids)
         self.sizes={}
         self.routes={}
+        self.lines={}
+        self.apart=[]
         self.approximate=False
         for layout in layouts:
             i,j=layout['ids']
@@ -88,17 +94,32 @@ class Maps:
                 size=tuple(view['size'])
                 if self.sizes.setdefault(camera,size)!=size:
                     raise ValueError('A camera has two preview sizes. Realign the affected pairs.')
+            if layout.get('fundamental'):
+                F=layout['fundamental']
+                self.lines[i,j]=F
+                self.lines[j,i]=[list(row) for row in zip(*F)]
+                continue
             matrices=layout.get('matrices')
             if not matrices:
                 matrices,_=fit_points(layout['views'])
             self.approximate |= len(layout['views'][0]['marks'])==3
             self.routes[i,j]=[matrices[0]]
             self.routes[j,i]=[matrices[1]]
+        linked={k:{k} for k in ids}
+        for i,j in list(self.routes)+list(self.lines):
+            if i in linked and j in linked and linked[i] is not linked[j]:
+                linked[i]|=linked[j]
+                for k in linked[i]:
+                    linked[k]=linked[i]
         for i,j in combinations(ids,2):
-            if (i,j) in self.routes:
+            if (i,j) in self.routes or (i,j) in self.lines:
                 continue
             middle=next((k for k in ids if (i,k) in self.routes and (k,j) in self.routes),None)
             if middle is None:
+                if self.lines and len(linked[ids[0]])==len(ids):
+                    # Every camera is matched to another, but this pair shares no direct match.
+                    self.apart.append((i,j))
+                    continue
                 raise ValueError('Connect the selected cameras first. For example, match 1 + 2 and 2 + 3.')
             self.routes[i,j]=self.routes[i,middle]+self.routes[middle,j]
             self.routes[j,i]=self.routes[j,middle]+self.routes[middle,i]
@@ -113,6 +134,11 @@ class Maps:
     def gap(self,a,b):
         """Score a possible common point. Perspective can magnify a small foot error."""
         i,j=a.camera,b.camera
+        if (i,j) in self.lines:
+            from sightline import trail_gap
+            return trail_gap(self.lines[i,j],a.trail,b.trail,(self.sizes[i],self.sizes[j]))
+        if (i,j) not in self.routes:
+            return float('inf')
         p,q=a.point,b.point
         r=self.transfer(j,i,q)
         s=self.transfer(i,j,p)
@@ -140,12 +166,18 @@ class Maps:
         return best
 
     def magnified(self,a,b):
+        if (a.camera,b.camera) not in self.routes:
+            return False
         return any(dist(self.transfer(x.camera,y.camera,x.point),y.point)>.05*hypot(*self.sizes[y.camera])
                    for x,y in ((a,b),(b,a)))
 
 
-def boundary_events(panel,source):
-    """Send only crossing coordinates, snapped to the counted exterior edge."""
+def boundary_events(panel,source,trail=None):
+    """Send only crossing coordinates, snapped to the counted exterior edge.
+
+    With trail, each crossing also carries that person's recent head positions,
+    which is what cameras matched by objects compare.
+    """
     if source=='primary':
         counters=[panel.active_counter]
     else:
@@ -172,7 +204,8 @@ def boundary_events(panel,source):
                 dx,dy=s-u,t-v
                 k=max(0,min(1,((x-u)*dx+(y-v)*dy)/(dx*dx+dy*dy)))
                 return u+k*dx,v+k*dy
-            result.append((inside,min(map(nearest,edges),key=lambda p:dist((x,y),p))))
+            snapped=min(map(nearest,edges),key=lambda p:dist((x,y),p))
+            result.append((inside,snapped,trail(x,y)) if trail else (inside,snapped))
     return result
 
 
@@ -182,6 +215,7 @@ class Event:
     stamp:float
     inside:bool
     point:tuple
+    trail:tuple=()
 
 
 def groups(events,maps):
@@ -310,7 +344,8 @@ class Booth:
             self.skipped+=len(events)
             return
         self.last[i]=stamp
-        self.pending.extend(Event(i,stamp,d,xy) for d,xy in events)
+        self.pending.extend(Event(i,stamp,d,xy,tuple(map(tuple,rest[0])) if rest else ())
+                            for d,xy,*rest in events)
 
     def finish(self,i):
         self.last.pop(i,None)
@@ -367,7 +402,11 @@ class Booth:
                 issues.append(f'Camera {i} needs an opening line')
             else:
                 live.append(i)
+        if self.maps:
+            issues.extend(f'Cameras {i} + {j} are not matched, so their crossings stay separate'
+                          for i,j in self.maps.apart)
         return dict(enabled=bool(self.key),ids=ids,source=self.source,live=live,
+                    objects=bool(self.maps and self.maps.lines),
                     approximate=bool(self.maps and self.maps.approximate),warning=self.error or ' · '.join(issues),
                     pending=len(self.pending),skipped=self.skipped,entered=counts[0] or 0,departed=counts[1] or 0,
                     merged=counts[2] or 0,uncertain=counts[3] or 0)

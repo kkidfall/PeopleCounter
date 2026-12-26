@@ -187,7 +187,8 @@ function boothView(data){
   el('boothOut').textContent=b.enabled||b.entered||b.departed?b.departed:'—';
   el('boothDetail').textContent=b.enabled||b.merged||b.uncertain?
     [b.merged+' likely duplicates merged',b.uncertain+' uncertain groups',b.pending+' pending',b.skipped+' skipped',
-     ...(b.approximate?['3-point alignment is approximate']:[])].join(' · '):'';
+     ...(b.approximate?['3-point alignment is approximate']:[]),
+     ...(b.objects?['Matched by objects: people seen by two cameras are merged by sight line']:[])].join(' · '):'';
   el('toggleBooth').textContent=b.enabled?'Manage total':'Set up total';
   el('boothForm').hidden=b.enabled;
   el('pauseBooth').disabled=data.locations.some(p=>b.ids.includes(p.id)&&p.drawing);
@@ -465,7 +466,7 @@ async function refresh() {
     toolsView(data,p);
     if(data.spots?.locked) {
       el('title').textContent=p.name+' · Individual primary';
-      el('hint').textContent=data.alignment?.draft?.method==='landmarks'?'Match the same floor details by number. After saving, draw your boundary once.':'Individual totals continue separately. The shared floor plan controls both previews. Combined estimates appear below.';
+      el('hint').textContent=data.alignment?.draft?.method==='landmarks'?'Match the same details by number in both views.':'Individual totals continue separately. The shared floor plan controls both previews. Combined estimates appear below.';
     }
     el('prev').disabled=!offset;
     el('next').disabled=!data.more;
@@ -707,6 +708,12 @@ el('quickAlign').onclick=showAlignment;
 function floorGuide(draft){
   const [a,b]=draft.counts;
   if(draft.method==='landmarks'){
+    if(draft.fit&&draft.fit.model==='Objects'){
+      return draft.fit.matches+' points matched by objects. Largest gap '+draft.fit.error+' px. '+
+        (draft.testing?'Click any detail in either preview. It must sit on the line drawn in the other view.':
+        'Add more points for a steadier match, or choose Test a detail to check it.')+
+        ' Confirm each number marks the same detail before saving.';
+    }
     if(draft.fit){
       const count=draft.fit.matches;
       return count+' points matched. '+(count===3?'Approximate alignment. Add one or two more for different camera angles.':
@@ -714,9 +721,11 @@ function floorGuide(draft){
         'Maximum fit error '+draft.fit.error+' px. Click a different detail in either preview to test the mapping.')+
         ' Confirm each number refers to the same spot before saving.';
     }
-    if(draft.issue)return 'Undo the incorrect mark and try again.';
+    if(draft.issue)return draft.issue.startsWith('These details sit at different depths')?
+      'Keep going. Click point '+(Math.min(a,b)+1)+(a===b?' in each preview.':a<b?' in the primary preview.':' in the second preview.'):
+      'Undo the incorrect mark and try again.';
     return 'Click point '+(Math.min(a,b)+1)+(a===b?' in each preview. ':a<b?' in the primary preview. ':' in the second preview. ')+
-      'Match individual floor details anywhere in the overlap. The numbers pair the views. No outline is needed.';
+      'Match the same detail on any fixed object in both views. The numbers pair the views. Use 8 or more when the details are at different depths.';
   }
   if(draft.method==='points'){
     const n=Math.min(a,b);
@@ -728,7 +737,7 @@ function floorGuide(draft){
   }
   if(draft.method==='walk'){
     if(draft.walking)return 'One person should walk a wide loop and cross the middle. Keep feet visible in both views. Aim for at least 24 matched positions. Avoid straight lines and groups.';
-    if(!draft.fit)return 'Try a clearer walk or use Match 3–5 points. No alignment was saved.';
+    if(!draft.fit)return 'Try a clearer walk or use Match points. No alignment was saved.';
     return draft.fit.matches+' supporting positions · '+draft.fit.tested+' test positions · '+draft.fit.error+
       ' px median test error. Click inside either outline to check the same point in both views before saving.';
   }
@@ -777,7 +786,7 @@ function alignmentView(a,locations) {
   if(a.draft) {
     const loose=a.draft.method==='landmarks',scan=a.draft.automatic,numbered=loose||a.draft.method==='points',walking=a.draft.method==='walk';
     const relative=scan||numbered,limit=numbered?5:4,letters=numbered?'12345':'ABCD';
-    if(numbered)el('step').textContent='2 of 3 · Match 3–5 points';
+    if(numbered)el('step').textContent=loose?'2 of 3 · Match points':'2 of 3 · Match 3–5 points';
     if(walking)el('step').textContent='2 of 3 · Walking path';
     if(changed){
       openTool('align');
@@ -785,6 +794,9 @@ function alignmentView(a,locations) {
       if(bridge&&!scan)el('screens').scrollIntoView({block:'start'});
     }
     el('switchManual').hidden=el('switchPoints').hidden=!scan;
+    const objects=loose&&a.draft.fit?.model==='Objects';
+    el('testPair').hidden=!(objects||loose&&a.draft.testing);
+    el('testPair').textContent=a.draft.testing?'Add more points':'Test a detail';
     el('switchWalk').hidden=!scan||walking;
     el('retryScan').hidden=!scan||!!a.draft.walking;
     el('retryScan').textContent=walking?'Walk again':'Scan again';
@@ -794,19 +806,20 @@ function alignmentView(a,locations) {
     const fingerprint=JSON.stringify([a.revision,a.draft.counts]);
     if(!a.draft.fit||el('floorVerified').dataset.check!==fingerprint)el('floorVerified').checked=false;
     el('floorVerified').dataset.check=fingerprint;
-    el('verifyText').textContent=loose?'Each number matches the same floor detail in both views':'Both outlines match the same floor area';
+    el('verifyText').textContent=loose?'Each number marks the same detail in both views':'Both outlines match the same floor area';
     el('widthLabel').hidden=el('depthLabel').hidden=relative;
     el('width').disabled=el('depth').disabled=relative;
     el('applyPair').textContent=loose?'Save point matches':relative?'Use shared overlap':'Save alignment';
     el('pairGuide').textContent=floorGuide(a.draft);
-    const next=scan?'':letters[Math.min(...a.draft.counts)];
+    const shown=loose?Math.max(5,Math.min(16,Math.max(...a.draft.counts)+1)):0;
+    const next=scan?'':loose?String(Math.min(...a.draft.counts)+1):letters[Math.min(...a.draft.counts)];
     const diagram=document.querySelector('.corners');
     diagram.classList.toggle('matches',loose);
-    if(diagram.dataset.mode!==(loose?'free':letters)){
-      diagram.dataset.mode=loose?'free':letters;
+    if(diagram.dataset.mode!==(loose?'free'+shown:letters)){
+      diagram.dataset.mode=loose?'free'+shown:letters;
       diagram.setAttribute('aria-label',loose?'Individual matching point numbers':numbered?'Points 1 to 4 around the outside and 5 inside':'Corners A to D');
-      diagram.replaceChildren(...(loose?[0,1,2,3,4]:numbered?[0,1,3,2,4]:[0,1,3,2]).map(i=>{
-        const tag=document.createElement('span');tag.textContent=letters[i];
+      diagram.replaceChildren(...(loose?Array.from({length:shown},(_,i)=>i):numbered?[0,1,3,2,4]:[0,1,3,2]).map(i=>{
+        const tag=document.createElement('span');tag.textContent=loose?String(i+1):letters[i];
         if(!loose&&i===4)tag.className='middle';
         return tag;
       }));
@@ -817,7 +830,7 @@ function alignmentView(a,locations) {
     }
     for(const [i,side] of ['A','B'].entries()) {
       const n=a.draft.counts[i];
-      el('count'+side).textContent=label(a.draft.ids[i])+' · '+(scan?a.draft.hints[i]:loose?n+' marked'+(n<3?' · Click '+(n+1):n<5?' · More optional':''):n+'/'+limit+(n<limit?' · Click '+letters[n]:' · Ready'));
+      el('count'+side).textContent=label(a.draft.ids[i])+' · '+(scan?a.draft.hints[i]:loose?n+' marked'+(n<3?' · Click '+(n+1):n<16?' · More optional':''):n+'/'+limit+(n<limit?' · Click '+letters[n]:' · Ready'));
       el('back'+side).hidden=scan;
       el('back'+side).disabled=!n;
     }
@@ -832,6 +845,9 @@ function alignmentView(a,locations) {
     el('pointPlan').hidden=!a.plan.landmarks;
     el('areaPlan').hidden=!!a.plan.landmarks;
     if(a.plan.landmarks){
+      el('pointNote').textContent=a.plan.objects?
+        'Matched by objects. Draw each camera’s own boundary under its preview. Drawings cannot be copied between these views. Set up total uses this match to count a person seen by both cameras once.':
+        'Draw once on the clearest view. When you save, matched cameras show the edges they can see. Use Linked boundaries under a preview to project an existing area or stop projecting it.';
       el('planInfo').textContent=a.plan.ids.map(label).join(' + ')+' · '+a.plan.fit.matches+' matches · '+a.plan.fit.model+
         (a.plan.fit.matches===3?' (approximate)':'');
       return;
@@ -869,6 +885,7 @@ el('pairList').onchange=e=>align('choose',{key:Number(e.target.value)});
 el('finishWalk').onclick=()=>align('finish-walk');
 el('switchWalk').onclick=()=>align('walk');
 el('switchPoints').onclick=()=>align('landmarks');
+el('testPair').onclick=()=>align('test',{enabled:!wizard.draft.testing});
 el('cancelPair').onclick=()=>align('cancel');
 el('inspectPair').onclick=()=>el('screens').scrollIntoView({block:'start'});
 el('switchManual').onclick=()=>align('manual');
@@ -1450,7 +1467,7 @@ function previewEditor(slot,run,showName=false){
     if(index>=0){
       const n=a.draft.counts[index];
       progress.textContent=a.draft.method==='landmarks'?
-        n<3?'Click point '+(n+1):n<5?n+' points · Save or add '+(n+1):'5 points · Check projection':a.draft.automatic?a.draft.hints[index]:a.draft.method==='points'?
+        n<3?'Click point '+(n+1):a.draft.testing?n+' points · Test a detail':n<16&&!(n===5&&a.draft.fit&&a.draft.fit.model!=='Objects')?n+' points · Save or add '+(n+1):n+' points · Check projection':a.draft.automatic?a.draft.hints[index]:a.draft.method==='points'?
         n===5?'All five marked':n===4?'Point 5 · Inside outline':'Click floor point '+(n+1)+' of 5':
         n<4?'Floor marks · Click '+('ABCD'[n])+' ('+n+'/4)':'All 4 corners marked';
       back.hidden=a.draft.automatic;back.disabled=!n;
@@ -1567,7 +1584,7 @@ function updateScreens(data){
     v.stop.textContent=data.venue?.daily?.armed?'Stop booth for today':'Stop';
     v.stop.setAttribute('aria-label',data.venue?.daily?.armed?'Stop booth for today':'Stop '+p.name);
     v.tile.classList.toggle('chosen',slot===locationId);
-    v.tile.classList.toggle('placingView',slot===data.venue?.mark?.camera);
+    v.tile.classList.toggle('placingView',(data.venue?.mark?.objects?.ids||[data.venue?.mark?.camera]).includes(slot));
     const stale=performance.now()-v.last>4000;
     if(stale&&v.last)clearScreen(v);
     v.status.textContent=v.last?'Live':p.status==='Starting'?'Starting…':'Waiting for video';

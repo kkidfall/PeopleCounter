@@ -37,10 +37,11 @@ class Retention(unittest.TestCase):
 
     def test_keep_latest_rollback_and_pinned(self):
         pins=[self.make(v) for v in retention.PINS]
-        stale=self.make('0.9.9')
-        rollback=self.make('0.9.10')
-        latest=self.make('0.9.11')
-        partial=self.make('0.9.12',False)
+        # Newer than every pin, whichever release is public.
+        stale=self.make('9.0.9')
+        rollback=self.make('9.0.10')
+        latest=self.make('9.0.11')
+        partial=self.make('9.0.12',False)
         preview=retention.retire(self.root)
         self.assertGreater(preview,0)
         self.assertTrue((stale/retention.APP).exists())

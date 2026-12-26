@@ -1,6 +1,6 @@
 # Managing several feeds
 
-**Local 0.9.14 preview** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). The public update feed remains at 0.6.9. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+**0.9.15** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.15. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
 
 Three modes share the same loopback dashboard. Use one at a time. The station binds only to 127.0.0.1 port 8765. Stop the server with Ctrl+C in its console.
 
@@ -28,7 +28,9 @@ Omit zone for a default centered rectangle. Configured coordinates refer to the 
 
 ## One total from two or three cameras
 
-Start the cameras and choose **Align cameras → Match 3–5 points**. Each number represents the same floor detail across two previews. Pick any order, spread the details out, and use four or five for different angles. Save 1 + 2, then **+ Add camera pair** for 2 + 3. The two sets of points may be in different places. A direct pair takes precedence over a mapping through the middle view. Recheck after a move, device swap, zoom or resolution change.
+Start the cameras and choose **Align cameras → Match points**. Each number represents the same detail across two previews. Use any fixed objects. Pick any order and spread the details out, near and far, high and low. Details at different depths need 8 to 16 and match the pair by objects. Details on one flat surface need 3 to 5, with four or five for different angles. Save 1 + 2, then **+ Add camera pair** for 2 + 3. The two sets of points may be in different places. A direct pair takes precedence over a mapping through the middle view. Recheck after a move, device swap, zoom or resolution change.
+
+**Pairs matched by objects.** The app learns the line in one view along which a detail from the other must lie. Use **Test a detail** to see that line before saving. For the combined total each crossing carries about 1.6 seconds of that person's head positions, as coordinates only. Two crossings in the same direction within 0.8 seconds count once when the heads stay on each other's lines while both cameras see the person. A line is weaker than a point: people walking close together can be paired with each other's sightings, which leaves the total unchanged, and someone only one camera sees is never merged. These pairs cannot project a drawing, so **Linked boundaries** is unavailable and each camera needs its own main area or opening line. They can be placed on the event plan together: see [Cameras matched by objects](STUDIO.md). With three cameras, match every pair that sees the same space. An object match cannot pass through a middle camera, and two cameras without a direct match keep their crossings separate.
 
 Draw on the clearest matched camera. A saved main rectangle or polygon, extra spot or opening line appears in overlapping views. **Linked boundaries** below a preview controls projection of its saved drawings. On an existing setup, check the desired shape there. A new main drawing takes over as the source. Unchecking restores the independent areas. Pause the booth total before changing these settings. Unlinking removes dependent projections.
 

@@ -144,8 +144,8 @@
         <button id="drawShape">Draw on plan</button>
         <div id="zones"></div>
       </div>
-      <div id="planEdit" hidden><hr><p id="planStep"></p>
-        <div class="actions"><button id="venueundoPlan">Undo plan point</button><button id="undoCam">Undo camera point</button>
+      <div id="planEdit" hidden><hr><p id="planStep"></p><p id="planError" class="warning" role="alert" hidden></p>
+        <div class="actions"><button id="venueundoPlan">Undo plan point</button><button id="undoCam">Undo camera point</button><button id="skipDetail" hidden>Skip detail</button>
         <button id="cancelPlan">Cancel</button><button id="saveShape" class="action">Save shape</button></div>
       </div>
     </div>
@@ -405,12 +405,12 @@
 </div>
 <p id="alignWarning" role="status"></p>
 <div id="choosePair">
-<p>Choose two cameras that share some floor. Use the clearest view as primary.</p>
+<p>Choose two cameras that see some of the same space. Use the clearest view as primary.</p>
 <form id="beginPair"><label>Primary camera<select id="viewA"></select></label><label>Second camera<select id="viewB"></select></label>
 <div class="alignOptions">
-<div><strong>Match individual floor details</strong>
-<p>Click 1 in both views, then 2, then 3. Spread them out in any order. Use 4 or 5 for different angles.</p>
-<button id="pointsPair" class="go">Match 3–5 points</button></div>
+<div><strong>Match the same details in both views</strong>
+<p>Click 1 in both views, then 2, then 3, on any fixed objects. Spread them out, near and far, high and low. Details on one flat surface need 3 to 5. Details at different depths need 8 to 16.</p>
+<button id="pointsPair" class="go">Match points</button></div>
 <div><strong>Walk through the overlap</strong>
 <p>Have one person walk a wide loop through both views for up to 30 seconds. Keep feet visible and others clear.</p>
 <button id="walkPair">Start walk</button></div>
@@ -434,7 +434,8 @@
 <label id="depthLabel">B to C · depth in cm<input id="depth" type="number" min="50" max="10000" required placeholder="300"></label>
 <button type="button" id="inspectPair" hidden>Compare previews</button>
 <button type="button" id="finishWalk" hidden>Finish walk</button>
-<button type="button" id="switchPoints" hidden>Match 3–5 points</button>
+<button type="button" id="switchPoints" hidden>Match points</button>
+<button type="button" id="testPair" hidden>Test a detail</button>
 <button type="button" id="switchWalk" hidden>Start walk</button>
 <button type="button" id="retryScan" hidden>Scan again</button>
 <button type="button" id="switchManual" hidden>Mark manually</button>
@@ -442,7 +443,7 @@
 </div>
 <div id="planPair" hidden>
 <div class="row"><p id="planInfo"></p><button id="unlink">Unlink this pair</button></div>
-<div id="pointPlan" hidden><p>Draw once on the clearest view. When you save, matched cameras show the edges they can see. Use Linked boundaries under a preview to project an existing area or stop projecting it.</p>
+<div id="pointPlan" hidden><p id="pointNote">Draw once on the clearest view. When you save, matched cameras show the edges they can see. Use Linked boundaries under a preview to project an existing area or stop projecting it.</p>
 <button type="button" id="goBooth">Set up booth total</button></div>
 <div id="areaPlan"><button type="button" id="reusePoints">Use alignment as point matches</button>
 <p>Click three or more corners on the floor plan to draw a shared spot. Both views use the same outline. Verify the projection on both previews.</p>

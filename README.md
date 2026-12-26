@@ -2,7 +2,7 @@
 
 [Local checkpoints and cleanup](LOCAL-BUILDS.md) · [Latest local builds and tests](RELEASE.md)
 
-**0.9.14** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.14. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+**0.9.15** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.15. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
 
 [Spatial alignment and obstruction results](benchmark/SPATIAL.md) · [Smooth heatmaps](STUDIO.md#heatmaps) · [Daily reports and backups](STUDIO.md#reports-and-event-copies) · [Local station demo](STUDIO.md#stations) · [Camera synchronization results](benchmark/SYNC.md) · [Group and overlap results](benchmark/GROUPS.md) · [Timing experiment](benchmark/TIMING.md)
 
@@ -10,7 +10,7 @@
 
 [Windows x64 installer](https://github.com/kkidfall/PeopleCounter/releases/download/v0.6.9/PeopleCounter-0.6.9-win-x64.exe) · [Mac and Linux packages](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.6.9) · [Installation](INSTALL.md) · [GitHub updates](GITHUB-UPDATES.md)
 
-**0.6.9** lets you draw a boundary once and see the overlapping parts on two or three matched cameras. Use **Align cameras → Match 3–5 points** to match scattered floor details by number in 1 + 2, then use **+ Add camera pair** for 2 + 3. Four or five points work best at different angles.
+**0.6.9** lets you draw a boundary once and see the overlapping parts on two or three matched cameras. Use **Align cameras → Match points** (named Match 3–5 points in that release) to match scattered floor details by number in 1 + 2, then use **+ Add camera pair** for 2 + 3. Four or five points work best at different angles.
 
 Draw a main area, extra spot or opening line on the clearest view and save. Check the other previews for the projected edges. Use **Linked boundaries** under a preview to project an existing shape or restore independent areas.
 
