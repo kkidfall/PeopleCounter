@@ -552,6 +552,31 @@ static BOOL receiveBytes(int fd, void *target, size_t count) {
     if (staff) {
         NSDictionary *req=message.body;
         NSString *action=req[@"action"];
+        if ([action isEqual:@"backup-folder"]) {
+            // The page never names a folder. Only this panel does.
+            NSNumber *run=req[@"run"];
+            if (![url isEqualToString:[homeURL stringByAppendingString:@"?mode=booths"]] ||
+                ![run isKindOfClass:NSNumber.class] || run.longLongValue<1 || run.doubleValue>=9007199254740992.) {
+                reply(@NO,nil); return;
+            }
+            NSOpenPanel *panel=NSOpenPanel.openPanel;
+            panel.canChooseFiles=NO;
+            panel.canChooseDirectories=YES;
+            panel.canCreateDirectories=YES;
+            panel.allowsMultipleSelection=NO;
+            panel.message=@"Choose where to save backups";
+            panel.prompt=@"Save backups here";
+            [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result){
+                NSString *folder=panel.URL.path;
+                if (result!=NSModalResponseOK || !panel.URL.isFileURL || !folder.length || folder.length>1024 ||
+                    self.closing || !self.engine.running) { reply(@NO,nil); return; }
+                NSMutableData *line=[[NSJSONSerialization dataWithJSONObject:@[@0,@(run.longLongValue),action,folder]
+                                                                     options:0 error:nil] mutableCopy];
+                [line appendBytes:"\n" length:1];
+                reply(@(send(self.channel.fileDescriptor,line.bytes,line.length,MSG_DONTWAIT)==(ssize_t)line.length),nil);
+            }];
+            return;
+        }
         BOOL probe=[action isEqual:@"storage-check"];
         BOOL daily=[action isEqual:@"daily-enable"];
         NSString *digest=req[@"digest"],*prompt=req[@"prompt"];
@@ -649,7 +674,7 @@ static BOOL receiveBytes(int fd, void *target, size_t count) {
         return;
     }
     NSString *format=message.body[@"format"], *content=message.body[@"content"];
-    if (![@[@"csv",@"json",@"pdf",@"xlsx"] containsObject:format] || ![content isKindOfClass:NSString.class] ||
+    if (![@[@"csv",@"json",@"pdf",@"xlsx",@"txt"] containsObject:format] || ![content isKindOfClass:NSString.class] ||
         content.length>24000000) {
         reply(nil,@"Invalid report");
         return;
@@ -662,7 +687,7 @@ static BOOL receiveBytes(int fd, void *target, size_t count) {
         return;
     }
     panel.allowedContentTypes=@[[UTType typeWithFilenameExtension:format] ?: UTTypeData];
-    panel.nameFieldStringValue=[@"people-counts." stringByAppendingString:format];
+    panel.nameFieldStringValue=[format isEqual:@"txt"]?@"People Counter problem report.txt":[@"people-counts." stringByAppendingString:format];
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
         if (result!=NSModalResponseOK) {
             reply(@NO,nil);

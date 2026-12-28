@@ -21,6 +21,9 @@ from devices import CameraMap, inventory, resolve
 from station import Station
 from monitor import Display, validate_command
 import faults
+from awake import Awake
+from alerts import Alerts
+import problems
 
 BASE = Path(__file__).resolve().parent
 PORT = 8765
@@ -36,6 +39,8 @@ class Runtime:
         self.electron = False
         self.closing = threading.Event()
         self.commands = threading.Lock()
+        self.awake = Awake()
+        self.alerts = None
 
     def request_close(self):
         # Caller owns commands. A close during a pending Start must cancel it.
@@ -48,6 +53,11 @@ class Runtime:
     def window_command(self, slot, run, command):
         with self.commands:
             if self.closing.is_set():
+                return
+            if command[0]=='backup-folder':
+                if slot==0 and self.native and self.desktop and self.booths and not self.demo_only:
+                    with self.booths.lock:
+                        self.booths.backups.choose(command[1])
                 return
             if command[0] in ('enroll','compare','automatic','show-enroll','show-compare','show-automatic','show-delete','daily-enable','storage-check'):
                 if self.native and self.desktop and self.booths and not self.demo_only:
@@ -75,16 +85,46 @@ class Runtime:
     def scheduler(self):
         # A single-camera preview may occupy the main thread for an entire shift.
         guard=faults.Guard()
-        while not self.closing.wait(.5):
-            with self.commands:
-                if self.closing.is_set():
-                    return
+        try:
+            while not self.closing.wait(.5):
+                with self.commands:
+                    if self.closing.is_set():
+                        return
+                    try:
+                        guard.run('schedules',self.tick_schedules)
+                    except Exception:
+                        # Schedules that cannot run must not leave cameras on.
+                        self.request_close()
+                        return
                 try:
-                    guard.run('schedules',self.tick_schedules)
-                except Exception:
-                    # Schedules that cannot run must not leave cameras on.
-                    self.request_close()
-                    return
+                    self.awake.update(self.busy())
+                except Exception as exc:
+                    # Sleep is a convenience. It must not end the schedules.
+                    faults.record('computer sleep',exc)
+                try:
+                    if self.alerts:
+                        self.alerts.tick()
+                except Exception as exc:
+                    # Neither may a missing alert.
+                    faults.record('phone alerts',exc)
+        finally:
+            self.awake.update(False)
+
+    def busy(self):
+        """Whether sleep would stop a camera or make a schedule miss its opening time."""
+        for station in (self.station,self.booths):
+            if not station or getattr(station,'simulated',False):
+                continue
+            if station.schedule.armed:
+                return True
+            if isinstance(station,Fleet):
+                if station.running or station.daily.armed or station.health.pending:
+                    return True
+            else:
+                active=station.active
+                if active and active.profile['camera'] is not None:
+                    return True
+        return False
 
     def tick_schedules(self):
         for station in (self.station,self.booths):
@@ -192,6 +232,9 @@ class Actions:
                 data['devicePicker']=bool(self.server.booths and self.server.booths.cameras and not self.server.demo_only)
                 data['embedded']=self.server.electron
                 data['native'] = self.server.native
+                data['awake'] = self.server.awake.state
+                if self.server.alerts and station is self.server.booths:
+                    data['alerts'] = self.server.alerts.state()
                 if self.server.demo_only:
                     data['locations']=[p for p in data['locations'] if p['camera'] is None]
                     data['demoOnly']=True
@@ -227,7 +270,7 @@ class Actions:
         if isinstance(station,Fleet) and station.daily.armed and (
                 self.path in ('/start','/start-selected','/quality','/alignment','/profile-name','/locations')
                 or self.path=='/schedule' and data.get('action')=='enable'
-                or self.path=='/venue' and data.get('action')=='processing'):
+                or self.path=='/venue' and data.get('action') in ('processing','accept-view')):
             raise ValueError('Disable daily startup in Events before changing camera setup.')
         if self.path=='/profile-name' and station is self.server.booths and station.expandable:
             station.rename_camera(data.get('id'),data.get('name'))
@@ -242,10 +285,15 @@ class Actions:
             return True
         if self.path=='/venue' and isinstance(station,Fleet) and station.edit and not station.simulated and not self.server.demo_only:
             with station.lock:
-                if data.get('action') in ('processing','cancel-retry'):
+                if data.get('action') in ('processing','cancel-retry','accept-view'):
                     station.health.save(data)
                     return True
                 return station.venue.command(data)
+        if self.path=='/alerts' and self.server.alerts and station is self.server.booths:
+            with station.lock:
+                return self.server.alerts.command(data)
+        if self.path=='/problem-report' and self.server.booths and not self.server.demo_only:
+            return problems.build(self.server)
         if self.path=='/report':
             return report(station,isinstance(station,Fleet),data,self.server.demo_only)
         if self.path=='/alignment' and isinstance(station,Fleet):
@@ -487,6 +535,7 @@ def main(desktop_data=None, native=False, pipes=None):
         if not args.demo_only:
             faults.start(data)
             faults.install()
+            faults.trace('engine')
         if args.demo:
             station=Fleet(data/'simulated.sqlite3')
             station.start(1)
@@ -508,6 +557,8 @@ def main(desktop_data=None, native=False, pipes=None):
                     except (OSError,AttributeError):
                         staff.message='Protected storage unavailable. Whole tradeshow enrollment is disabled.'
         server.station=station
+        if server.booths:
+            server.alerts=Alerts(server.booths)
         if pipes:
             from monitor import PipeDisplay
             station.display=PipeDisplay(*pipes)
@@ -550,6 +601,8 @@ def main(desktop_data=None, native=False, pipes=None):
         finally:
             server.closing.set()
             scheduler.join()
+            if server.alerts:
+                server.alerts.close()
             if pipes:
                 # In particular, let the update or quit reply flush before exit.
                 window_reader.join(timeout=3)
@@ -564,6 +617,8 @@ def main(desktop_data=None, native=False, pipes=None):
                     station.close()
                 else:
                     station.db.close()
+            if server.alerts:
+                server.alerts.finish()
 
 
 if __name__ == '__main__':

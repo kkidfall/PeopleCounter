@@ -1,6 +1,6 @@
 # People Counter 1.0.0 rehearsal
 
-Keep test builds local. The current preview is 0.9.16. Use a disposable account or isolated test data. Keep production history backed up with the app closed. A previous executable cannot undo a database migration.
+Keep test builds local. The current preview is 0.9.17. Use a disposable account or isolated test data. Keep production history backed up with the app closed. A previous executable cannot undo a database migration.
 
 ## Hardware and installation
 
@@ -15,7 +15,7 @@ Record the operating system, app version, CPU, memory, camera models, USB contro
 On a supported Mac with the project, the following checks use the extracted preview.
 
 ```sh
-./desktop/Check-Unix.command "dist/0.9.16/People Counter.app"
+./desktop/Check-Unix.command "dist/0.9.17/People Counter.app"
 ```
 
 On an Ubuntu test system with a trusted installed copy and this project, run the following command from the project root.
@@ -49,4 +49,4 @@ Record any downtime and exclusions with times. Recall is matched divided by obse
 
 ## Release hold
 
-Complete the target-machine checks, independent observer review and protected storage review. Confirm redistribution notices, distribution signatures, notarization and update integrity. Keep the public feed unchanged until the 1.0.0 release. Remote stations and remote previews remain disabled.
+Complete the target-machine checks, independent observer review and protected storage review. Confirm redistribution notices, distribution signatures, notarization and update integrity. Keep the public feed unchanged until the 1.0.0 release. Remote stations remain disabled. GameReady stills are off by default.

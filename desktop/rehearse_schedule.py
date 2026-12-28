@@ -4,7 +4,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 PHASES={'seed':'Stopped today','skipped':'Stopped today','before':'Waiting',
-        'missing':'Retrying','opening':'Counting','expired':'Off'}
+        'missing':'Counting','opening':'Counting','expired':'Off'}
 
 
 def run(mode,path,store,record_count):
@@ -63,24 +63,29 @@ def run(mode,path,store,record_count):
             if mode=='opening':
                 assert sorted(starts)==[1,2,3] and v.enabled and v.staff.automatic
                 assert store.reads==2 and f.daily.phase=='Counting'
-                # A live feed disappears. The scheduled group must pause,
-                # clear working records, recheck approval, then restart.
+                # A live feed disappears. The others must keep counting with staff
+                # exclusion on, and the lost one must come back by itself.
                 f._finish(2,'Failed: simulated loss')
                 f.daily.tick()
-                assert not f.running and not v.enabled and not v.staff.gallery
-                assert f.daily.phase=='Retrying'
+                assert set(f.running)=={1,3} and v.enabled and v.staff.gallery
+                assert f.daily.phase=='Counting' and v.staff.automatic
                 now+=11
                 for name in f.links:
                     f.links[name]=now
+                for job in f.running.values():
+                    job['last']=now
                 f.daily.tick()
-                assert len(starts)==6 and set(f.running)=={1,2,3}
-                assert v.staff.automatic and f.daily.phase=='Counting' and store.reads==4
+                f.daily.tick()
+                assert sorted(starts)==[1,2,2,3] and set(f.running)==f.daily.live=={1,2,3}
+                assert v.staff.automatic and f.daily.phase=='Counting' and store.reads==2
+            elif mode=='missing':
+                # One camera is unplugged at opening. The other two count.
+                assert set(f.running)=={1,2} and v.enabled and v.staff.automatic
+                assert store.reads==2 and [row['camera'] for row in f.daily.state()['out']]==[3]
             else:
                 assert not starts and not f.running and not v.enabled and not v.staff.scanning
                 assert not v.staff.gallery
-                if mode=='missing':
-                    assert store.reads==1 and f.daily.phase=='Retrying'
-                elif mode!='seed':
+                if mode!='seed':
                     assert store.reads==0
             assert f.daily.armed==(mode!='expired')
             assert record_count()==(0 if mode=='expired' else 2)

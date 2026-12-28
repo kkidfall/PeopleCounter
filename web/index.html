@@ -34,7 +34,7 @@
   <strong id="sourceName"></strong><span id="lastChecked" class="note"></span>
   <div class="controls"><button id="checkRelease"><svg><use href="#sync"/></svg>Check now</button><button id="disconnectRelease">Turn off automatic updates</button></div>
 </div>
-<p class="note">When enabled, People Counter checks GitHub on launch and every six hours while open. New versions download automatically. You choose when to restart. Video and counts stay on this computer.</p>
+<p class="note">When enabled, People Counter checks GitHub on launch and every six hours while open. New versions download automatically. You choose when to restart. Updating sends no video or counts.</p>
 </section>
 <details id="manualRelease"><summary>Install from a local file</summary>
 <p>Choose a newer <span id="updateType">Windows installer</span>. Stop all feeds and disable schedules before installing.</p>
@@ -63,8 +63,15 @@
 <div id="dailyBanner" hidden>
   <div><strong id="dailyState" role="status"></strong><span id="dailyNote"></span></div>
   <button id="dailyStop">Stop for today</button>
+  <span id="dailyHeld"></span>
   <button id="dailyOff">Disable daily startup</button>
 </div>
+<section id="mainCount" aria-labelledby="mainTitle" hidden>
+  <div class="row"><div><h2 id="mainTitle">Visits today</h2><p id="mainNote"></p></div>
+  <div class="boothNumbers"><div>In <strong id="mainIn">—</strong></div><div>Out <strong id="mainOut">—</strong></div></div></div>
+  <details id="otherTotals" hidden><summary>Other totals</summary><div id="otherRows"></div>
+  <small>These count in a different way, so they can differ. Use the number above.</small></details>
+</section>
 <div id="study" hidden>
   <div class="workHeader">
     <div><small id="workCaption"></small><h1 id="workTitle"></h1></div>
@@ -213,6 +220,10 @@
       <div class="actions"><button id="archiveEvent" class="action">Back up event &amp; history</button>
       <label class="fileBtn">Restore event copy<input id="loadArchive" type="file" accept=".json"></label></div>
       <small>Event copies include minute counts, corrections, checks, heatmaps and the floor plan. Restore creates a separate event. Verify camera slots and links. Team samples and approvals stay on this computer.</small>
+      <hr><h3>Automatic backup</h3>
+      <p id="backupStatus" role="status"></p>
+      <div class="actions"><button id="backupFolder">Choose folder</button><button id="backupNow" hidden>Back up now</button><button id="backupOff" hidden>Turn off</button></div>
+      <small>Saves every event with floor map history, and the day’s camera and booth counts as a spreadsheet, after closing time and when you quit. Without event hours, a day closes at midnight. A USB stick or another drive also protects you if this computer fails. Use Restore event copy to bring an event back.</small>
       <hr><h3>Daily reports</h3>
       <div id="dayReports"></div>
       <small>PDFs are prepared locally after closing or midnight. Reopen to catch up. Corrections refresh the report.</small>
@@ -243,7 +254,7 @@
   </section>
   <section data-view="checks">
     <div class="surface"><div class="row"><h2>Pre-show check</h2><button id="recheck">Refresh devices</button></div>
-      <div id="preflight"></div><small>Live throughput is an estimate from decoded frames. The app cannot determine USB bus capacity, furniture occlusion or remaining hardware headroom.</small>
+      <div id="preflight"></div><div id="viewTools"></div><small>Live throughput is an estimate from decoded frames. The app cannot determine USB bus capacity, furniture occlusion or remaining hardware headroom.</small>
     </div>
     <div class="surface"><h2>Camera processing</h2><div id="processorRows"></div></div>
   </section>
@@ -308,10 +319,24 @@
       <p>This can misclassify visitors wearing the same colour. Check it before relying on staff totals.</p>
       <button id="saveStaff">Save staff settings</button>
     </div>
-    <div class="surface"><h2>Station overview</h2><p>Remote access and preview are off. This local view can compare manually imported counts from other computers. Snapshots never provide live status or controls.</p>
+    <div class="surface"><h2>Station overview</h2><p>Nobody can control this computer from elsewhere. This local view can compare manually imported counts from other computers. Snapshots never provide live status or controls.</p>
       <div id="stations"></div>
       <button id="toStations">Open Stations</button>
-      <hr><h3>Privacy</h3><p>Matching starts off. Whole tradeshow saves protected samples locally until the selected end. Other sessions stay in memory. Map positions are temporary. The app saves totals, grid activity, settings, imported floor plans and manual check results locally. It never saves camera images or exports face samples.</p>
+      <hr><h3>GameReady</h3>
+      <p>See this booth’s counts and cameras in GameReady, on the web or your phone, and get a message if a camera drops, moves or counting stops. This uses your GameReady account and the internet. It sends whether counting is on, camera names and status, alert texts and what you switch on below. It never sends event names or staff samples.</p>
+      <p id="alertStatus" role="status"></p>
+      <div id="alertPair"><label>Pairing code from GameReady → People Counter<input id="alertCode" maxlength="700" placeholder="GR1-…" autocomplete="off" spellcheck="false"></label>
+      <button id="alertConnect" class="action">Connect</button></div>
+      <div id="alertShare" hidden>
+      <label class="tick"><input type="checkbox" id="shareCounts"> Show today’s counts</label>
+      <label class="tick"><input type="checkbox" id="sharePictures"> Show camera pictures</label>
+      <small>Pictures show your visitors. They are sent only while someone signed in to GameReady has the cameras open, as a small still every two seconds. Only the latest one is held there, and it is deleted when nobody is looking. Tell visitors if your local rules ask for it.</small>
+      <p id="shareWatched" class="warning" hidden>Someone is looking at the cameras in GameReady now.</p></div>
+      <div class="actions" id="alertActions" hidden><button id="alertTest">Send a test</button><button id="alertRemove">Disconnect</button></div>
+      <hr><h3>Problem report</h3>
+      <p>If something goes wrong, save this file and send it to whoever helps you. It holds the app’s logs and camera status. Pictures, face samples, counts and names are left out.</p>
+      <button id="problemReport">Save problem report</button>
+      <hr><h3>Privacy</h3><p>Matching starts off. Whole tradeshow saves protected samples locally until the selected end. Other sessions stay in memory. Map positions are temporary. The app saves totals, grid activity, settings, imported floor plans and manual check results locally. For each camera that is set up, it also saves the position and pattern of about 300 details in the background, with people left out, to notice if the camera moves. It never saves camera images or exports face samples. Nothing is sent online unless you connect GameReady or turn on automatic updates.</p>
     </div>
   </section>
 </div>
@@ -320,8 +345,7 @@
 <button id="stopGroup" hidden>Stop all</button>
 <button id="startGroup" class="action" disabled><svg><use href="#go"/></svg><span>Start selected</span></button></div></section>
 <section id="boothTotal" aria-label="Combined booth total" hidden>
-<div class="row"><div class="boothIntro"><h2>Booth total <span>Today</span></h2><p id="boothHealth"></p></div>
-<div class="boothNumbers"><div>Entering <strong id="boothIn">—</strong></div><div>Leaving <strong id="boothOut">—</strong></div></div>
+<div class="row"><div class="boothIntro"><h2>Booth total</h2><p id="boothHealth"></p></div>
 <div class="row"><button id="boothChart">History</button><button id="toggleBooth" aria-controls="boothSetup" aria-expanded="false">Set up total</button></div></div>
 <div id="boothDetail"></div>
 <div id="boothSetup" hidden>
@@ -347,8 +371,8 @@
 </details></section>
 <section id="fleet" hidden><div class="row"><h2>Saved profiles</h2><span id="badge"></span></div>
 <div id="cards"></div>
-<div id="openingTotals" hidden><div class="row"><h2>Raw opening lines today</h2><strong id="openingNumbers"></strong></div>
-<div id="lineStatus"></div><small>This sum includes all cameras without matching. Use Booth total for overlapping views.</small></div></section>
+<div id="openingTotals" hidden><h2>Opening lines</h2>
+<div id="lineStatus"></div><small>Without a booth total, someone crossing in view of two cameras counts twice.</small></div></section>
 <section id="single" class="controls">
 <label id="chooseLocation">Location on this computer<select id="locations"></select></label>
 <details><summary id="newLocation">Add location</summary>

@@ -454,6 +454,9 @@ class Alignment:
 
     def save(self,layout):
         key=self.selected
+        # Adding an area to a saved match is not a new look at the cameras.
+        known=self.links[key].layout['views'] if key is not None else None
+        matched=layout['ids'] if layout and layout['views']!=known else []
         pairs=pairs_for(layout) if layout else []
         if layout:
             for i in layout['ids']:
@@ -481,8 +484,18 @@ class Alignment:
         self.revision=str(time.monotonic_ns())
         self.warning=''
         self.activate()
+        self.renew(matched)
         self.f.projections.refresh()
         self.f.venue.refresh()
+
+    def renew(self,ids):
+        for i in ids:
+            moved=((self.f.running.get(i) or {}).get('quality') or {}).get('moved')
+            others=[link.layout['ids'] for k,link in self.links.items() if k!=self.selected and i in link.layout['ids']]
+            if moved and others:
+                self.warning=(f'Camera {i} had moved. Match it again with camera '
+                              +' and '.join(str(j) for ids in others for j in ids if j!=i)+' too.')
+            self.f.views.renew(i)
 
     def activate(self):
         for link in self.links.values():

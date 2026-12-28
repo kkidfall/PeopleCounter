@@ -55,3 +55,37 @@ test('directional flags distinguish under 80 and under 85 without changing measu
   assert.equal(ctx.issues(c).length,0);
   assert.equal(c.incoming.matched,17);
 });
+test('bumped cameras and possible sleep are named above every page',()=>{
+  const words=js.slice(js.indexOf('const movedText='),js.indexOf('function update(d){'));
+  const code=words+js.slice(js.indexOf('const blocked=d.venue?'),js.indexOf("$('mapPausedAlert').hidden=true;"));
+  const show=(cameras,awake,venue={backup:{error:''}})=>{
+    const box={};
+    vm.runInNewContext(code,{$:id=>{assert.equal(id,'viewAlert');return box;},d:{venue,awake},
+      profiles:()=>cameras.map(([name,actual])=>({name,health:{actual}}))});
+    return box;
+  };
+  assert.equal(show([['Front',{moved:false}],['Side',null]],true).hidden,true);
+  assert.equal(show([['Front',null]],null).hidden,true);
+  assert.match(show([['Front',{moved:true}],['Side',null]],true).textContent,/^Front moved since it was set up\. It is left out/);
+  const both=show([['Front',{moved:true}],['Side',{moved:true,obstructed:true}]],false);
+  assert.equal(both.hidden,false);
+  assert.match(show([['Front',{view:'unsure'}]],true).textContent,/^Front looks different .*Use this view/);
+  assert.doesNotMatch(show([['Front',{view:'unsure',moved:true}]],true).textContent,/looks different/);
+  assert.match(show([],true,{backup:{error:'The stick is missing.'}}).textContent,/stick is missing/);
+  assert.match(both.textContent,/Check the view on Side.*Front, Side moved since they were set up\. They are left out.*may go to sleep/);
+});
+test('the daily banner names a missing camera while the others count',()=>{
+  const code=js.slice(js.indexOf('const out=d.out||[]'),js.indexOf("$('dailyStop').hidden"));
+  const show=d=>{
+    const nodes={};let warn;
+    vm.runInNewContext(code,{d,next:'Next opening 2027-02-16 09:00',
+      $:id=>nodes[id]??={classList:{toggle:(_name,on)=>{warn=on;}}}});
+    return [nodes.dailyState.textContent,nodes.dailyNote.textContent,warn];
+  };
+  assert.deepEqual(show({phase:'Counting',message:'',cameras:[3,3],out:[],retry:0,alert:false}),
+    ['Daily startup · Counting','Staff exclusion on',false]);
+  assert.deepEqual(show({phase:'Counting',message:'',cameras:[2,3],retry:0,alert:false,
+      out:[{camera:2,reason:'Camera #2 stopped. Check its connection.',retry:0}]}),
+    ['Daily startup · Counting with 2 of 3 cameras','Camera #2 stopped. Check its connection. Retry in 0s. Staff exclusion on',true]);
+  assert.equal(show({phase:'Off',message:'',retry:0,alert:false})[2],false);
+});

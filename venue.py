@@ -513,15 +513,20 @@ class Venue:
             self.end_test('Camera stopped')
         if i in self.maps and (self.staff.gallery or self.staff.pending):
             auto=self.staff.automatic
-            self.staff.clear('A mapped camera stopped. Matching is off. Working samples cleared.')
-            if auto and not self.f.daily.armed:
-                # Do not silently mix excluded and unfiltered totals.
-                self.enabled=False
-                self.refresh()
-                self.exclusion_paused=True
-                self.staff.message='Camera stopped. Map paused. Check all cameras, restart the map and resume staff exclusion.'
+            others=any(j!=i and j in self.maps and job['stop'] is None for j,job in self.f.running.items())
+            if auto and self.f.daily.armed and others:
+                # Staff exclusion stays on in the other views, so totals are not mixed.
+                pass
             else:
-                self.attach()
+                self.staff.clear('A mapped camera stopped. Matching is off. Working samples cleared.')
+                if auto and not self.f.daily.armed:
+                    # Do not silently mix excluded and unfiltered totals.
+                    self.enabled=False
+                    self.refresh()
+                    self.exclusion_paused=True
+                    self.staff.message='Camera stopped. Map paused. Check all cameras, restart the map and resume staff exclusion.'
+                else:
+                    self.attach()
         if self.mark and i in self.mark.get('objects',{}).get('ids',[self.mark['camera']]):
             self.stop_mark()
         self.samples.pop(i,None)
@@ -573,7 +578,8 @@ class Venue:
             self.clear_tracks()
             self.last=now
             return
-        batch=self.sync.take(now,len(self.maps),self.last)
+        cameras=self.expected()
+        batch=self.sync.take(now,len(cameras),self.last)
         if batch is None:
             return
         selected,raw=batch
@@ -603,11 +609,11 @@ class Venue:
         if self.visits.last is not None and observed<=self.visits.last:
             return
         self.last=now
-        spread,late=self.timing.add(now,stamps,len(self.maps),raw)
+        spread,late=self.timing.add(now,stamps,len(cameras),raw)
         stamp=int(time.time()-(now-observed))//60*60
         if not self.testing and fresh:
             self.record_coverage(stamp,fresh)
-        aligned=spread is not None and not late and all(self.ready(i) for i in self.maps)
+        aligned=spread is not None and not late and all(self.ready(i) for i in cameras)
         self.visits.update(observed,fresh,self.staff.automatic,stamp,aligned=aligned)
         if self.recovery and rehearsal.mode(self)!='Off':
             self.recovery=None
@@ -620,6 +626,11 @@ class Venue:
             else:
                 self.recovery.clear()
         self.commit_counts()
+
+    def expected(self):
+        """Cameras to wait for. Daily startup carries on without one that failed."""
+        daily=self.f.daily
+        return [i for i in self.maps if not daily.armed or i in daily.live]
 
     def record_coverage(self,stamp,fresh):
         # A cell was potentially visible at least once in this minute.
@@ -827,7 +838,8 @@ class Venue:
         self.plan=plan
         self.refresh()
 
-    def start_map(self,recover=False):
+    def start_map(self,recover=False,cameras=None):
+        # Only daily startup passes cameras. It may open while one of them is out.
         check(type(recover)==bool)
         if recover and (len(self.maps)<2 or self.f.daily.armed or rehearsal.mode(self)!='Off'):
             raise ValueError('Recovery requires at least two mapped cameras, manual startup and staff features off.')
@@ -835,7 +847,7 @@ class Venue:
             raise ValueError('Overlap recovery is not available with cameras placed by objects.')
         if not self.visits or not self.maps or set(self.maps)!=set(self.plan['cameras']):
             raise ValueError('Map each camera and draw the booth perimeter first.')
-        if not all(self.ready(i) for i in self.maps):
+        if not all(self.ready(i) for i in (self.maps if cameras is None else cameras)):
             raise ValueError('Start all mapped feeds and check preview size and camera position.')
         self.enabled=True
         self.refresh()
@@ -876,11 +888,20 @@ class Venue:
             return event_archive.document(f.db,self.key,msg.get('day'))
         if action=='archive':
             return event_archive.encode(self)
+        if action=='backup-now':
+            f.backups.now()
+            return True
+        if action=='backup-off':
+            f.backups.off()
+            return True
         if action in ('checks','export-checks'):
             return rehearsal.history(self,action=='export-checks')
         if f.daily.armed:
             if action=='daily-disable':
                 f.daily.disable()
+                return True
+            if action=='daily-recheck':
+                f.daily.recheck(msg.get('camera'))
                 return True
             if action in ('daily-stop','pause','stop-review','clear-review'):
                 f.daily.stop_today()
@@ -980,6 +1001,7 @@ class Venue:
                 anchor=dict(size=self.mark['size'],image=self.mark['image'],floor=msg.get('floor'))
                 plan=dict(self.plan,anchors={**self.plan['anchors'],str(i):anchor})
                 self.save(plan)
+                f.views.renew(i)
                 self.stop_mark()
             else:
                 raise ValueError('Finish or cancel the camera marks first.')
@@ -1042,7 +1064,9 @@ class Venue:
     def ready(self,i):
         job=self.f.running.get(i,{})
         return bool(self.f.alignment.ready(i) and tuple(job['dims'])==tuple(self.maps[i].size)
-                    and not (job.get('quality') or {}).get('moved'))
+                    and not (job.get('quality') or {}).get('moved')
+                    # Asked at each start until it is known. See viewcheck.py.
+                    and (job.get('quality') or {}).get('view')!='checking')
 
     def state(self):
         dots=self.visits.live(self.f.clock()) if self.enabled else []
@@ -1067,7 +1091,7 @@ class Venue:
                                     stale=bool(entry and not current),
                                     placed=any(m.place.ids==ids for m in self.pairs.values()),
                                     level=any(m.place.ids==ids and m.place.level() is not None for m in self.pairs.values())))
-        return dict(daily=self.f.daily.state(),recovery=bool(self.recovery),edgeSpans=self.edge_spans,
+        return dict(backup=self.f.backups.state(),daily=self.f.daily.state(),recovery=bool(self.recovery),edgeSpans=self.edge_spans,
                     rejoined=self.visits.rejoined if self.open_now() and self.visits else 0,
                     offsets=self.visits.offsets.summary() if self.open_now() and self.visits else [],
                     timing=self.timing.state(self.f.clock(),self.maps) if self.open_now() else None,

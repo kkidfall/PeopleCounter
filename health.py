@@ -3,8 +3,9 @@ import json
 from collections import deque
 from math import hypot
 from statistics import median
+from viewcheck import SHIFT,details,pack,shift,spread,unpack
 
-DEFAULT=dict(processor='CPU',adaptive=False,lens=0,reconnect=False,tracker='profile',focus=None)
+DEFAULT=dict(processor='CPU',adaptive=False,lens=0,reconnect=True,tracker='profile',focus=None)
 
 
 def detection_region(dims,options,fallback=None):
@@ -149,14 +150,34 @@ class Health:
     def __init__(self,fleet):
         self.f=fleet
         fleet.db.execute('CREATE TABLE IF NOT EXISTS processing(camera INTEGER PRIMARY KEY, options TEXT)')
-        self.options={i:{**DEFAULT,**json.loads(p)} for i,p in fleet.db.execute('SELECT * FROM processing')}
+        # Rows are kept exactly as saved, because a daily approval covers them. A missing
+        # reconnect choice is an old row, not a decision. See retries().
+        self.options={i:{**DEFAULT,'reconnect':False,**json.loads(p)} for i,p in fleet.db.execute('SELECT * FROM processing')}
         self.pending={}
         self.exhausted=set()
+        # Cameras that had moved when they stopped. See lost().
+        self.shifted=set()
+
+    def retries(self,i):
+        """On for USB cameras unless someone turned it off.
+
+        Retry used to be off unless ticked, and every save stored that. Only rows
+        marked as chosen say what the user decided.
+        """
+        if not self.f.cameras or type(self.f.feeds[i]['source'])!=int:
+            return False
+        saved=self.options.get(i)
+        return bool(saved['reconnect']) if saved and saved.get('chosen') else True
 
     def save(self,msg):
         i=msg.get('camera')
         if type(i)!=int or i not in self.f.feeds:
             raise ValueError('Choose a camera.')
+        if msg.get('action')=='accept-view':
+            if self.f.daily.armed or i not in self.f.running:
+                raise ValueError('Start this camera first, with daily startup off, and check its picture.')
+            self.f.views.renew(i)
+            return
         if msg.get('action')=='cancel-retry':
             self.pending.pop(i,None)
             self.exhausted.discard(i)
@@ -182,6 +203,7 @@ class Health:
         if p['lens']!=self.options.get(i,DEFAULT)['lens'] and (
                 i in self.f.venue.maps or any(i in x.layout['ids'] for x in self.f.alignment.links.values())):
             raise ValueError('Remove the floor registration and camera pairs before changing the lens.')
+        p['chosen']=True
         with self.f.db as db:
             db.execute('INSERT OR REPLACE INTO processing VALUES(?,?)',(i,json.dumps(p)))
         self.options[i]=p
@@ -194,8 +216,14 @@ class Health:
         return self.f.feeds[i].get('tracker','classic') if choice=='profile' else choice
 
     def lost(self,i,job,result):
+        # A restarted worker compares its view with the saved one, but that takes a
+        # moment and can be inconclusive. Keep the warning until it has an answer.
+        if job.get('shifted') or (job.get('quality') or {}).get('moved'):
+            self.shifted.add(i)
+        else:
+            self.shifted.discard(i)
         if (self.f.daily.armed or job.get('retrying_start') or job.get('stop') is not None or not result.startswith('Failed:') or not self.f.cameras
-                or not self.options.get(i,DEFAULT)['reconnect'] or i in self.f.schedule.armed
+                or not self.retries(i) or i in self.f.schedule.armed
                 or i not in self.f.cameras.bound):
             return
         now=self.f.clock()
@@ -218,13 +246,13 @@ class Health:
                 self.pending.pop(i)
                 try:
                     self.f.start(i,selection=key)
-                    self.f.running[i]['attempt']=n
+                    self.f.running[i].update(attempt=n,shifted=i in self.shifted)
                 except (ValueError,OSError):
                     self.queue(i,n,key)
 
     def state(self,i):
         pending=self.pending.get(i)
-        return dict(options=self.options.get(i,DEFAULT),exhausted=i in self.exhausted,actual=self.f.running.get(i,{}).get('quality'),
+        return dict(options={**self.options.get(i,DEFAULT),'reconnect':self.retries(i)},exhausted=i in self.exhausted,actual=self.f.running.get(i,{}).get('quality'),
                     retry=dict(seconds=max(0,round(pending[0]-self.f.clock())),attempt=pending[1])
                     if pending else None)
 
@@ -238,6 +266,18 @@ class Processing:
         self.level=self.mode
         self.fast=0
         self.reference=None
+        # The view saved when this camera was set up. See viewcheck.py.
+        self.saved=None
+        self.view=None
+        self.fresh=None
+        self.renewing=not options.get('view')
+        self.checks=self.displaced=0
+        if options.get('view'):
+            try:
+                self.saved=unpack(options['view'])
+                self.view='checking'
+            except ValueError:
+                self.renewing=True
         self.last_check=-1
         self.unstable=0
         self.moved=False
@@ -286,6 +326,31 @@ class Processing:
             self.level='detail'
             self.fast=0
 
+    def renew(self):
+        """Take the present view as the right one."""
+        self.saved=self.view=self.reference=None
+        self.moved=False
+        self.renewing=True
+        self.unstable=self.checks=self.displaced=0
+        self.last_check=-1
+
+    def compare(self,found,size):
+        """Has the camera moved since it was set up? Asked until there is an answer."""
+        offset=shift(self.saved,found,size) if found else None
+        if offset is None:
+            self.displaced=0
+            self.checks+=1
+            # Well within the time daily startup waits for a camera.
+            if self.checks>=5:
+                self.view='unsure'
+        elif offset>SHIFT:
+            self.displaced+=1
+            if self.displaced>=2:
+                self.view='moved'
+                self.moved=True
+        else:
+            self.view='same'
+
     def movement(self,now,view,boxes):
         # Only descriptors of the fixed background stay in this process.
         if now-self.last_check<3 or self.moved:
@@ -295,32 +360,32 @@ class Processing:
         import numpy as np
         small=cv.resize(cv.cvtColor(view,cv.COLOR_BGR2GRAY),(96,54),interpolation=cv.INTER_AREA)
         self.visibility(float(cv.absdiff(small[:,1:],small[:,:-1]).mean()),float(small.std()))
-        mask=np.full(view.shape[:2],255,np.uint8)
-        for l,t,r,b in boxes:
-            mask[t:b,l:r]=0
-        marks,desc=cv.ORB_create(nfeatures=320).detectAndCompute(view,mask)
-        if desc is None or len(marks)<25:
-            return
-        def spread(pts):
-            h,w=view.shape[:2]
-            # A person, screen or moving prop in one region is not a camera shift.
-            return (len(pts)>=18 and np.ptp([p[0] for p in pts])>.45*w
-                    and np.ptp([p[1] for p in pts])>.35*h
-                    and len({(int(3*x/w),int(3*y/h)) for x,y in pts})>=5)
-        if not self.reference:
-            if not spread([m.pt for m in marks]):
+        size=view.shape[1],view.shape[0]
+        found=details(view,boxes)
+        if self.saved and self.view!='same':
+            self.compare(found,size)
+            if self.moved:
                 return
-            self.reference=marks,desc
+        if found is None:
+            return
+        marks,desc=found
+        if not self.reference:
+            if not spread(marks,size):
+                return
+            self.reference=found
+            if self.renewing:
+                self.renewing=False
+                self.fresh=pack(size,self.lens,marks,desc)
             return
         old,baseline=self.reference
         pairs=cv.BFMatcher(cv.NORM_HAMMING,crossCheck=True).match(baseline,desc)
-        offsets=[hypot(*(a-b for a,b in zip(old[p.queryIdx].pt,marks[p.trainIdx].pt)))
+        offsets=[hypot(*(a-b for a,b in zip(old[p.queryIdx],marks[p.trainIdx])))
                  for p in pairs if p.distance<=35]
         good=[p for p in pairs if p.distance<=35]
-        if not spread([old[p.queryIdx].pt for p in good]) or not spread([marks[p.trainIdx].pt for p in good]):
+        if not spread([old[p.queryIdx] for p in good],size) or not spread([marks[p.trainIdx] for p in good],size):
             self.unstable=0
             return
-        self.unstable=self.unstable+1 if np.median(offsets)>14 else 0
+        self.unstable=self.unstable+1 if np.median(offsets)>SHIFT else 0
         self.moved=self.unstable>=2
 
 

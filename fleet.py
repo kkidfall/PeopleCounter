@@ -15,6 +15,9 @@ from projection import Projections
 from venue import Venue
 from daily import Daily
 from health import Health
+from viewcheck import Views
+from backup import Backups
+from headline import camera_totals,choose
 from operating import Weekly
 from quality import Quality,check
 from tracking import MODES
@@ -47,6 +50,7 @@ class Fleet:
         self.disconnected = set()
         self.links = {}
         self.db = sqlite3.connect(path,check_same_thread=False)
+        self.shots = None    # the newest previews, only while someone looks. See cameraview.py.
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS comparisons(id INTEGER PRIMARY KEY, booth TEXT,
@@ -124,8 +128,10 @@ class Fleet:
         self.booth=Booth(self)
         self.projections=Projections(self)
         self.health=Health(self)
+        self.views=Views(self)
         self.venue=Venue(self)
         self.daily=Daily(self)
+        self.backups=Backups(self.venue)
         self.db.commit()
 
     def add_camera(self,name,camera):
@@ -204,6 +210,7 @@ class Fleet:
                 parent,child=ctx.Pipe()
                 options=self.quality.options(i)
                 options.update(self.health.options.get(i,{}))
+                options['view']=self.views.expected(i,options.get('lens'))
                 if device:
                     options['device_key']=device['key']
                 args=(child,str(i)+' '+feed['name'],device['index'] if device else feed['source'],boundary,self.edit,
@@ -304,6 +311,7 @@ class Fleet:
                 self.end_pair(pair)
         if any(i in (r.source,r.target) for r in self.association.routes):
             self.association.clear()
+        code=None
         if job['process']:
             p=job['process']
             job['pipe'].close()
@@ -314,9 +322,14 @@ class Fleet:
             if p.is_alive():
                 p.kill()
                 p.join()
+            code=p.exitcode
             p.close()
         with self.db as db:
             db.execute('UPDATE runs SET ended=?,result=? WHERE id=?',(time.time(),result,job['id']))
+        if result.startswith('Failed'):
+            # A worker ended by native code cannot report why. Its exit code can.
+            faults.note(f'camera {i}',result+('' if type(code) is not int else
+                        f' · worker exit code {code}'+(f' ({code:#x})' if code>=2**31 else '')))
 
     def _update(self,i,stamp,totals,area,events,proof=(),redrawn=False):
         job=self.running[i]
@@ -344,6 +357,7 @@ class Fleet:
             job.update(totals=totals,area=area)
             if redrawn:
                 self.projections.saved(i,1)
+                self.views.redrawn(i)
             elif area and i in self.projections.targets and not job.get('area_ready'):
                 self.projections.refresh()
             job['area_ready']=True
@@ -397,11 +411,20 @@ class Fleet:
                                 self.venue.mark['image']=[list(p) for p in msg[2]]
                             continue
                         if msg[0]=='quality':
-                            job['quality']=msg[1]
+                            if msg[1].get('renewed',0)<job.get('renewals',0):
+                                continue
+                            if msg[1].get('view')=='same' and job.pop('shifted',None):
+                                self.health.shifted.discard(i)
+                            job['quality']={**msg[1],'moved':True} if job.get('shifted') else msg[1]
+                            continue
+                        if msg[0]=='view':
+                            self.views.receive(i,msg[1])
                             continue
                         if msg[0]=='preview':
                             if self.display:
                                 self.display.push(i,job['id'],msg[1],msg[2])
+                            if self.shots is not None and msg[1]:
+                                self.shots[i]=self.clock(),msg[1]
                             continue
                         if msg[0] in ('size','marks','features','probe','step','projected'):
                             self.alignment.message(i,*msg)
@@ -410,7 +433,10 @@ class Fleet:
                             self.booth.receive(i,*msg[1:])
                             continue
                         if msg[0]=='spots':
+                            before=[row[2] for row in self.spots.load(i)[1]]
                             self.spots.record(i,job['id'],msg[1])
+                            if before!=[row[2] for row in self.spots.load(i)[1]]:
+                                self.views.redrawn(i)
                             job['drawing']=msg[2]
                             self.projections.spots(i,msg[1])
                             continue
@@ -432,7 +458,7 @@ class Fleet:
                         self._finish(i,'Failed: timeout')
 
             for name,step in (('daily startup',self.daily.tick),('camera health',self.health.tick),
-                              ('floor map',self.venue.tick),('booth total',self.booth.advance),
+                              ('floor map',self.venue.tick),('automatic backup',self.backups.tick),('booth total',self.booth.advance),
                               ('alignment walk',self._check_walk),('shared areas',self._advance_pairs)):
                 self.guard.run(name,step)
 
@@ -524,9 +550,13 @@ class Fleet:
                 spots=self.spots.state(location,active['id'] if active else None,rows)
                 spots['locked']=self.alignment.locked(location)
                 spots['drawing']=self.running[location]['drawing'] if active else None
-            return dict(venue=self.venue.state() if self.edit and not self.simulated else None,
-                        booth=self.booth.state(locations) if self.edit and not self.simulated else None,
-                        openings=self.spots.opening_totals(locations) if self.edit and not self.simulated else None,
+            venue=booth=openings=total=None
+            if self.edit and not self.simulated:
+                venue=self.venue.state()
+                booth=self.booth.state(locations)
+                openings=self.spots.opening_totals(locations)
+                total=choose(venue,booth,openings,camera_totals(self.db))
+            return dict(venue=venue,booth=booth,openings=openings,headline=total,
                         agreement=booths,alignment=self.alignment.state(),mode='simulation' if self.simulated else 'feeds',locations=locations,spots=spots,
                         routes=[r.copy() for r in self.association.stats],
                         dropped=self.association.dropped,active=active,history=rows[:20],more=len(rows)>20)
@@ -538,4 +568,9 @@ class Fleet:
             self.venue.staff.clear()
             for i in list(self.running):
                 self._finish(i,'Interrupted')
+            try:
+                self.backups.close()
+            except Exception as exc:
+                # Closing must finish and release the database.
+                faults.record('backup at closing',exc)
             self.db.close()

@@ -979,12 +979,13 @@ class HealthTest(unittest.TestCase):
         self.assertTrue(foot_samples(img,[(0,0,100,100)],'ff0000')[0][2])
         self.assertFalse(foot_samples(img,[(0,0,100,100)],'')[0][2])
 
-    def test_only_explicit_lost_device_retries(self):
+    def test_only_a_lost_device_with_retry_on_restarts(self):
         f=Fleet(':memory:',booth_profiles(),True,clock=lambda:20)
         self.addCleanup(f.close)
         f.cameras=Mock(bound={1:('bound-key','Camera')})
         f.start=Mock(side_effect=ValueError('missing'))
         h=f.health
+        h.save(dict(camera=1,processor='CPU',adaptive=False,lens=0,reconnect=False))
         h.lost(1,dict(start=10),'Failed: input lost')
         self.assertFalse(h.pending)
         h.save(dict(camera=1,processor='CPU',adaptive=False,lens=0,reconnect=True))

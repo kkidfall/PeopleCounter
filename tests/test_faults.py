@@ -75,6 +75,44 @@ class Log(TestCase):
         self.assertNotIn(faults.ENV,os.environ)
 
 
+    def test_a_native_crash_leaves_its_code_location(self):
+        import subprocess,sys
+        root=str(Path(faults.__file__).parent)
+        code='import faults,faulthandler\nfaults.trace("camera worker 1")\ndef decode():\n    faulthandler._sigabrt()\ndecode()'
+        done=subprocess.run([sys.executable,'-B','-c',code],cwd=root,capture_output=True)
+        self.assertNotEqual(done.returncode,0)
+        text=self.path.with_name(faults.CRASHES).read_text(encoding='utf-8')
+        self.assertIn('started  camera worker 1',text)
+        self.assertIn('Fatal Python error: Aborted',text)
+        self.assertIn('in decode',text)
+
+    def test_the_crash_file_is_bounded_and_off_without_a_folder(self):
+        crashes=self.path.with_name(faults.CRASHES)
+        crashes.write_bytes(b'.'*(faults.LIMIT+1))
+        faults.start(self.folder.name)
+        self.assertFalse(crashes.exists())
+        self.assertTrue(crashes.with_name('crash.log.1').exists())
+        faults.stop()
+        faults.trace('engine')
+        self.assertFalse(crashes.exists())
+
+    def test_a_vanished_worker_is_noted_with_its_exit_code(self):
+        f=Fleet(':memory:',booth_profiles(),True)
+        self.addCleanup(f.close)
+        pipe=Mock()
+        pipe.poll.return_value=True
+        pipe.recv.side_effect=EOFError()
+        with patch('fleet.mp.get_context') as ctx:
+            ctx.return_value.Pipe.return_value=(pipe,Mock())
+            process=ctx.return_value.Process.return_value
+            process.is_alive.return_value=False
+            process.exitcode=3221225477
+            f.start(1)
+            f.tick()
+        self.assertIn('camera 1  Failed: worker exited · worker exit code 3221225477 (0xc0000005)',
+                      self.path.read_text(encoding='utf-8'))
+
+
 class Guarded(TestCase):
     def setUp(self):
         self.addCleanup(faults.stop)

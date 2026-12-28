@@ -295,7 +295,7 @@ def send_command(queue, command):
 
 
 def jpeg(cv, view, panel):
-    # Use a copy only for the private native monitor. No photos on disk or HTTP.
+    # Use a copy only for the private native monitor. No photos on disk. cameraview.py may send a small copy if that is switched on.
     if not panel.web_labels and (panel.corners is not None or panel.message):
         view = view.copy()
         text = panel.message or 'Click corners, then Save'
@@ -356,7 +356,7 @@ class Display:
             self._read(stream,command)
 
     def _read(self,stream,command,request=None):
-        while line := stream.readline(32768 if request else 512):
+        while line := stream.readline(32768 if request else 4096):
             if not line.endswith(b'\n'):
                 break
             try:
@@ -377,6 +377,9 @@ class Display:
                     command(slot,run,(kind,*payload))
                 elif (kind=='storage-check' and slot==0 and len(payload)==1
                       and type(payload[0])==int and payload[0]>0):
+                    command(slot,run,(kind,*payload))
+                elif (kind=='backup-folder' and slot==0 and len(payload)==1
+                      and isinstance(payload[0],str) and 0<len(payload[0])<=1024 and payload[0].isprintable()):
                     command(slot,run,(kind,*payload))
                 elif (kind=='daily-enable' and slot==0 and len(payload)==3 and type(payload[0])==int
                       and payload[0]>0 and isinstance(payload[1],str) and len(payload[1])==64

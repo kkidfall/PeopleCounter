@@ -2,7 +2,7 @@
 
 [Local checkpoints and cleanup](LOCAL-BUILDS.md) · [Latest local builds and tests](RELEASE.md)
 
-**0.9.16** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.16. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+**0.9.17** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.17. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
 
 [Spatial alignment and obstruction results](benchmark/SPATIAL.md) · [Smooth heatmaps](STUDIO.md#heatmaps) · [Daily reports and backups](STUDIO.md#reports-and-event-copies) · [Local station demo](STUDIO.md#stations) · [Camera synchronization results](benchmark/SYNC.md) · [Group and overlap results](benchmark/GROUPS.md) · [Timing experiment](benchmark/TIMING.md)
 
@@ -62,7 +62,7 @@ Run `python dashboard.py --demo` for the camera-free multi-station simulator. Ru
 
 Run `python dashboard.py` in the prepared project environment. It opens [this computer's dashboard](http://127.0.0.1:8765/). Use `--no-browser` to open the page yourself. Choose Demo or a camera profile and press Start. Stop before switching capture. Add location assigns a label to a local camera index. No video is served to the browser.
 
-See [quick start](QUICKSTART.txt), [native release checklist](RELEASE.md) and [future remote management](REMOTE.md). Switching between separate computers and internet access are not implemented. Keep the dashboard on a trusted single-user machine.
+See [quick start](QUICKSTART.txt), [native release checklist](RELEASE.md) and [future remote management](REMOTE.md). Switching between separate computers and control over the internet are not implemented. [GameReady](STUDIO.md#gameready) can show counts and cameras elsewhere, but controls nothing. Keep the dashboard on a trusted single-user machine.
 
 The source dashboard stores SQLite history under `.local/counts.sqlite3`. Counts accumulate across preview resets until Stop. Saved rectangles are specific to a profile and preview size. Choose a new profile if the aspect ratio changes. After five seconds without a processed frame the active feed shows Offline. Closing the tab leaves capture running. Use Stop then Ctrl+C in the console. The direct CLI below remains session-only and supports streams.
 
@@ -123,7 +123,7 @@ python app.py --stream "http://192.168.1.20:8080/video"
 - RTSP (for example H.264) and HTTP(S) video (for example MJPEG) depend on the wheel's FFmpeg protocols and codecs. Web pages, login flows, DRM, WebRTC and proprietary camera apps are unsupported. Avoid credentials in URLs, which may appear in shell history, process lists or decoder logs.
 - The initial rectangle counts immediately. Drag with the left mouse button from one corner to another anywhere on the video. A valid replacement (at least 40 × 40 preview pixels) resets counts and tracks. Leave visible floor beyond the edges. **R** resets totals and tracks while keeping the rectangle. **Q** or **Esc** quits.
 - Check that white boxes follow people and gold dots land near their feet. Reset with one person standing outside. Walk inside, pause, then walk out and pause. Expect 1 entering and 1 leaving. Repeat for 2 and 2. Stand still near an edge and check for extra counts. Repeat on each actual feed and compare against a manual tally before relying on results.
-- When video stops, check the source and restart. There is no automatic reconnect. The standalone CLI keeps counts and frames in memory only. It has no server, recording or upload function. A network feed contacts its origin. OpenVINO includes a [telemetry dependency](https://pypi.org/project/openvino-telemetry/2025.1.0/) with its own consent settings. Leave telemetry off and use an offline webcam machine if network isolation is required.
+- When video stops, check the source and restart. The standalone CLI keeps counts and frames in memory only. It has no server, recording or upload function. A network feed contacts its origin. OpenVINO includes a [telemetry dependency](https://pypi.org/project/openvino-telemetry/2025.1.0/) with its own consent settings. Leave telemetry off and use an offline webcam machine if network isolation is required.
 
 ## How counting works and where it fails
 

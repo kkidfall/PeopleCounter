@@ -1,16 +1,20 @@
 """No listener or driver required to exercise the private Windows engine API."""
 import io
 import json
+from pathlib import Path
 import struct
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from alerts import Alerts
 import dashboard
 from desktop import entry
 from devices import CameraMap
 from fleet import Fleet
 from monitor import PipeDisplay
 from station import Station
+from test_alerts import KEY, code
 
 
 class DesktopChannel(unittest.TestCase):
@@ -39,6 +43,47 @@ class DesktopChannel(unittest.TestCase):
         self.assertEqual(len(self.command('/state')['data']['locations']),3)
         self.assertEqual(self.server.booths.start.call_count,3)
         self.assertEqual(self.command('/start-selected',{'keys':['2']},'single')['status'],404)
+
+    def test_backup_folder_alerts_and_problem_report(self):
+        with tempfile.TemporaryDirectory(dir='.') as folder:
+            folder=str(Path(folder).resolve())
+            f=self.server.booths
+            lines=[[0,f.venue.key,'backup-folder',bad] for bad in ('relative',5,'x'*1025,'a\nb')]
+            lines+=[[1,f.venue.key,'backup-folder',folder]]
+            def read(rows):
+                raw=b''.join(json.dumps(r).encode()+b'\n' for r in rows)
+                display=PipeDisplay(io.BytesIO(raw),io.BytesIO())
+                self.addCleanup(display.close)
+                display.read(self.server.window_command,self.server.pipe_request)
+            for line in lines:
+                try:
+                    read([line])
+                except ValueError:
+                    pass
+                self.assertEqual(f.backups.folder,'')
+            f.backups.error=''
+            read([[0,f.venue.key,'backup-folder',folder]])
+            self.assertEqual(self.command('/state')['data']['venue']['backup']['folder'],folder)
+            self.assertEqual(self.command('/venue',dict(action='backup-off',event=f.venue.key,revision=f.venue.revision))['status'],200)
+            self.assertEqual(f.backups.folder,'')
+        self.assertNotEqual(self.command('/alerts',dict(action='test'))['status'],200)
+        with patch.object(Alerts,'work',lambda self:None):
+            self.server.alerts=Alerts(f)
+        self.assertEqual(self.command('/alerts',dict(action='pair',code='GR1-nope'))['status'],400)
+        self.assertEqual(self.command('/alerts',dict(action='pair',code=code()))['status'],200)
+        self.assertNotEqual(self.command('/alerts',dict(action='test'),'single')['status'],200)
+        state=self.command('/state')['data']
+        self.assertTrue(state['alerts']['on'])
+        self.assertNotIn(KEY,json.dumps(state))
+        report=self.command('/problem-report',{})
+        self.assertEqual((report['status'],report['data']['id']['format']),(200,'txt'))
+        self.assertNotIn(KEY,report['data']['id']['content'])
+
+    def test_accepting_a_view_needs_a_running_camera(self):
+        v=self.server.booths.venue
+        reply=self.command('/venue',dict(action='accept-view',camera=1,event=v.key,revision=v.revision))
+        self.assertEqual(reply['status'],400)
+        self.assertIn('Start this camera',reply['data']['error'])
 
     def test_command_validation_no_content_or_frame_endpoints(self):
         for path in ['/', '/panel.js','/panel.css','//other','http://127.0.0.1:8766/','/frame','/feed','/../secret']:

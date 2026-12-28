@@ -111,7 +111,9 @@ class DailyTest(unittest.TestCase):
         self.d.tick()
         self.assertIsNone(self.v.testing)
         self.assertEqual(self.v.state()['check']['trial']['reason'],'Camera stopped')
-        self.assertEqual(self.d.phase,'Retrying')
+        # Counting goes on, but a check needs every camera.
+        self.assertEqual(self.d.phase,'Counting')
+        self.assertNotEqual(self.act('test'),200)
         self.advance(minute=1)
         self.assertTrue(self.v.staff.automatic and self.v.enabled)
         self.assertEqual(self.act('export-checks'),200)
@@ -181,24 +183,182 @@ class DailyTest(unittest.TestCase):
         self.enable()
         missing=self.hardware.pop()
         self.advance()
-        self.assertEqual(self.d.phase,'Retrying')
-        self.assertFalse(self.f.running)
+        self.assertEqual(self.d.phase,'Counting')
+        self.assertEqual(set(self.f.running),{1,2})
+        self.assertTrue(self.v.staff.automatic)
         self.hardware.insert(0,missing)
         for i,dev in enumerate(self.hardware):
             dev['index']=i
         self.advance(15,9,1)
+        self.advance(15,9,1)
         self.assertEqual(self.f.running[3]['device'],0)
+        self.assertEqual(self.d.live,{1,2,3})
         self.assertTrue(self.v.staff.automatic)
         self.f._finish(2,'Failed: disconnected')
         self.advance(15,9,2)
-        self.assertFalse(self.f.running or self.v.enabled)
+        self.assertEqual(set(self.f.running),{1,3})
+        self.assertTrue(self.v.enabled and self.v.staff.automatic)
         self.advance(15,9,3)
-        self.assertTrue(self.v.staff.automatic)
+        self.advance(15,9,3)
+        self.assertEqual(self.d.live,{1,2,3})
+        self.assertEqual(self.d.state()['out'],[])
+
+    def log(self):
+        return [row[0] for row in self.f.db.execute('SELECT message FROM daily_log ORDER BY rowid')]
+
+    def test_a_lost_camera_never_interrupts_the_others(self):
+        self.enable()
+        self.advance()
+        runs={i:self.f.running[i]['id'] for i in (1,3)}
+        revision,epoch=self.v.revision,self.v.staff.epoch
+        self.assertEqual(self.v.expected(),[1,2,3])
+        self.f._finish(2,'Failed: unplugged')
+        gone=self.hardware.pop(1)
+        self.advance(second=1)
+        self.assertEqual(self.v.expected(),[1,3])
+        state=self.d.state()
+        self.assertEqual((state['phase'],state['cameras']),('Counting',[2,3]))
+        self.assertIn('Camera #2 stopped',state['out'][0]['reason'])
+        for minute in range(1,40):
+            self.advance(minute=minute)
+        self.hardware.append(gone)
+        self.advance(minute=42)
+        # Started, but not part of the map until it shows a usable picture.
+        self.f.running[2]['dims']=None
+        self.advance(minute=42,second=2)
+        self.assertEqual(self.v.expected(),[1,3])
+        self.assertIn('Reconnecting',self.d.state()['out'][0]['reason'])
+        self.f.running[2]['dims']=(640,480)
+        self.advance(minute=42,second=4)
+        self.assertEqual(self.v.expected(),[1,2,3])
+        self.assertEqual(self.d.state()['out'],[])
+        self.assertEqual({i:self.f.running[i]['id'] for i in (1,3)},runs)
+        self.assertEqual((self.v.revision,self.v.staff.epoch),(revision,epoch))
+        self.assertEqual(self.log()[-2:],['Camera #2 stopped. Check its connection.','Camera #2 is counting again'])
+
+    def test_a_frozen_camera_is_restarted_alone(self):
+        self.enable()
+        self.advance()
+        with patch.object(self,'now',self.now+6):
+            for name in self.f.links:
+                self.f.links[name]=self.f.clock()
+            for i in (1,3):
+                self.f.running[i]['last']=self.f.clock()
+            self.d.tick()
+            self.assertEqual(set(self.f.running),{1,3})
+            self.assertTrue(self.v.staff.automatic)
+
+    def test_a_moved_camera_stays_out_until_enabled_again(self):
+        for lost in (False,True):
+            self.enable()
+            self.advance()
+            self.f.running[3]['quality']=dict(moved=True)
+            if lost:
+                # The bump also pulled the cable, before the scheduler saw the warning.
+                self.f._finish(3,'Failed: unplugged')
+            self.advance(15,9,4)
+            self.assertTrue(self.d.armed and self.v.staff.automatic)
+            self.assertEqual(set(self.f.running),{1,2})
+            self.f.close()
+            self.open()
+            for day in (15,16):
+                self.advance(day,12)
+                self.advance(day,13)
+                self.assertEqual(set(self.f.running),{1,2})
+                self.assertEqual(self.d.phase,'Counting')
+                self.assertIn('Camera #3 moved',self.d.state()['out'][0]['reason'])
+                self.advance(day,18)
+                self.assertFalse(self.f.running)
+            self.d.disable()
+            self.enable()
+            self.advance(17)
+            self.assertEqual(set(self.f.running),{1,2,3})
+            self.d.disable()
+
+    def test_a_camera_that_was_put_back_can_be_checked_again(self):
+        self.enable()
+        self.advance()
         self.f.running[3]['quality']=dict(moved=True)
         self.advance(15,9,4)
-        self.assertFalse(self.d.armed or self.v.enabled or self.f.running)
+        recheck=lambda i:self.api('/venue',action='daily-recheck',camera=i,revision=self.v.revision,event=self.v.key)
+        self.assertEqual(recheck(1),400)
+        self.assertEqual(recheck(3),200)
+        self.advance(15,9,5)
+        self.assertEqual(set(self.f.running),{1,2,3})
+        # Not put back after all. It stays out of the totals while it is compared.
+        self.f.running[3]['quality']=dict(moved=False,view='checking')
+        self.advance(15,9,5,3)
+        self.assertEqual(self.d.live,{1,2})
+        self.f.running[3]['quality']=dict(moved=True,view='moved')
+        self.advance(15,9,5,6)
+        self.assertEqual((set(self.f.running),set(self.d.held)),({1,2},{3}))
+        self.assertEqual(recheck(3),200)
+        self.advance(15,9,6)
+        self.f.running[3]['quality']=dict(moved=False,view='same')
+        self.advance(15,9,6,2)
+        self.assertEqual(self.d.live,{1,2,3})
+        self.assertFalse(self.d.state()['out'])
 
-    def test_start_failure_rolls_back_earlier_workers(self):
+    def test_opening_waits_for_the_view_check(self):
+        self.enable()
+        real=self.start
+        def start(i,selection=None):
+            key=real(i,selection)
+            self.f.running[i]['quality']=dict(moved=False,view='checking')
+            return key
+        self.f.start=start
+        self.advance()
+        self.assertEqual(self.d.phase,'Starting')
+        for i in (1,2):
+            self.f.running[i]['quality']=dict(moved=False,view='same')
+        self.f.running[3]['quality']=dict(moved=True,view='moved')
+        self.advance(second=6)
+        self.assertEqual((self.d.phase,self.d.live,set(self.d.held)),('Counting',{1,2},{3}))
+
+    def test_every_camera_moved_ends_the_approval(self):
+        self.enable()
+        self.advance()
+        for job in self.f.running.values():
+            job['quality']=dict(moved=True)
+        self.advance(15,9,1)
+        self.assertFalse(self.d.armed or self.v.enabled or self.f.running or self.v.staff.gallery)
+        self.assertTrue(self.d.alert)
+
+    def test_all_cameras_lost_retries_together_without_filling_the_log(self):
+        self.enable()
+        self.advance()
+        hardware=self.hardware[:]
+        self.hardware.clear()
+        for i in (1,2,3):
+            self.f._finish(i,'Failed: hub unplugged')
+        self.advance(second=1)
+        self.assertEqual(self.d.phase,'Retrying')
+        self.assertFalse(self.v.enabled or self.v.staff.gallery or self.v.staff.automatic)
+        for minute in range(1,50):
+            self.advance(minute=minute)
+        self.assertLess(len(self.log()),8)
+        self.hardware.extend(hardware)
+        self.advance(minute=55)
+        self.assertEqual(self.d.live,{1,2,3})
+        self.assertTrue(self.v.staff.automatic)
+
+    def test_a_camera_without_a_picture_delays_opening_by_25_seconds_at_most(self):
+        self.enable()
+        def slow(i,selection):
+            key=self.start(i,selection)
+            if i==3:
+                self.f.running[3]['dims']=None
+            return key
+        self.f.start=slow
+        self.advance()
+        self.advance(second=20)
+        self.assertFalse(self.v.enabled)
+        self.advance(second=26)
+        self.assertEqual(self.d.phase,'Counting')
+        self.assertEqual(set(self.f.running),{1,2})
+        self.assertEqual(self.d.state()['cameras'],[2,3])
+
+    def test_start_failure_leaves_out_one_camera(self):
         self.enable()
         def broken(i,selection):
             if i==2:
@@ -206,8 +366,9 @@ class DailyTest(unittest.TestCase):
             return self.start(i,selection)
         self.f.start=broken
         self.advance()
-        self.assertEqual(self.d.phase,'Retrying')
-        self.assertFalse(self.f.running or self.v.enabled)
+        self.assertEqual(self.d.phase,'Counting')
+        self.assertEqual(set(self.f.running),{1,3})
+        self.assertIn('with 2 of 3 cameras',self.log()[-1])
         self.advance(15,18)
         self.assertFalse(self.f.running)
         self.assertEqual(self.d.phase,'Waiting')

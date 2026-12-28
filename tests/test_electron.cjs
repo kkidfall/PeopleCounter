@@ -73,16 +73,17 @@ async function startShell(hasBridge,argv=[]) {
   // Use the actual project main process script with OS, Electron and child
   // process calls replaced. No executable, webcam, web request or installer.
   const app=new EventEmitter(), ipcMain=new EventEmitter(),child=new EventEmitter();
-  const result={windows:[],children:[],errors:[],previews:[]};
+  const result={windows:[],children:[],errors:[],previews:[],log:[]};
   const noop=()=>{};
   Object.assign(app,{getVersion:()=> '0.6.2',getPath:()=>'/app',setPath:noop,commandLine:{appendSwitch:noop},
     getLoginItemSettings:()=>({openAtLogin:!!result.login?.openAtLogin}),
     setLoginItemSettings:settings=>{result.login=settings;},
     setAppUserModelId:noop,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),
     relaunch:opts=>{result.relaunch=opts.args;},exit:code=>{result.exit=code;}});
-  result.child=child;
+  result.child=child;result.app=app;
   ipcMain.handle=(name,callback)=>{if(name==='startup')result.startup=callback;if(name==='staff-review')result.staff=callback;if(name==='counter-request')result.requestApi=callback;if(name==='github')result.github=callback;};
-  Object.assign(child,{stdin:Object.assign(new EventEmitter(),{writable:true,end:noop}),stdout:new EventEmitter()});
+  Object.assign(child,{stdin:Object.assign(new EventEmitter(),{writable:true,end:noop}),stdout:new EventEmitter(),
+    stderr:Object.assign(new EventEmitter(),{setEncoding:noop,readableEnded:true})});
   child.stdin.write=(line,cb)=>{
     if(Array.isArray(JSON.parse(line))){result.handled=JSON.parse(line);return;}
     const {seq,path}=JSON.parse(line);
@@ -108,12 +109,19 @@ async function startShell(hasBridge,argv=[]) {
     isVisible(){return !!this.visible;}
     setTitle(title){this.title=title;}
     show(){this.visible=true;}
+    hide(){this.visible=false;}
+    isMinimized(){return false;}
+    focus(){this.focused=true;}
     async loadURL(url){this.url=url;this.webContents.emit('did-finish-load');}
   }
   const bindings={
-    'node:fs':{mkdirSync:noop},
+    'node:fs':{mkdirSync:noop,appendFileSync:(file,text)=>{
+      assert.equal(path.basename(file),'window.log');
+      if(result.diskFull)throw Error('ENOSPC');
+      result.log.push(text);}},
     './bundle.cjs':{...require('../desktop/electron/bundle.cjs'),loadBundle:()=>noop},
-    electron:{app,ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:Window,dialog:{showMessageBox:async()=>({response:result.confirmed?1:0}),showErrorBox:(_title,error)=>result.errors.push(error),
+    electron:{app,ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:Window,dialog:{showMessageBox:async()=>({response:result.confirmed?1:0}),
+      showOpenDialog:async()=>({canceled:!result.folder,filePaths:result.folder?[result.folder]:[]}),showErrorBox:(_title,error)=>result.errors.push(error),
       showMessageBoxSync:(owner,box)=>{result.errors.push(box.message);result.boxOwner=owner;return 0;}},Menu:{setApplicationMenu:noop}},
     'node:child_process':{spawn:(program,args,options)=>{result.children.push({program,args,options});
       if(!args.includes('--electron-window')){
@@ -133,8 +141,8 @@ async function startShell(hasBridge,argv=[]) {
   const main=path.resolve(__dirname,'../desktop/electron/main.cjs');
   vm.runInNewContext(fs.readFileSync(main,'utf8'),{
     __dirname:path.dirname(main),require:name=>bindings[name]||require(name),
-    clearTimeout:noop,setTimeout:()=>({unref:noop}),
-    Date:class extends Date{static now(){return result.now??Date.now();}},process:{execPath:'/app/People Counter.exe',env:{},argv}});
+    clearTimeout:noop,setTimeout:(run,ms)=>{(result.timers??={})[ms]=run;return {unref:noop};},
+    Date:class extends Date{static now(){return result.now??Date.now();}},process:{execPath:'/app/People Counter.exe',env:{},argv,on:noop}});
   await tick();
   assert.equal(result.windows.length,1);
   assert.equal(result.children.length,1);
@@ -149,7 +157,7 @@ test('desktop uses one window, waits for private engine, and sends all three pre
   const [win]=shell.windows,[engine]=shell.children;
   assert.equal(engine.args.at(-1),'--electron-window');
   assert.equal(engine.options.windowsHide,true);
-  assert.deepEqual(Array.from(engine.options.stdio),['pipe','pipe','ignore']);
+  assert.deepEqual(Array.from(engine.options.stdio),['pipe','pipe','pipe']);
   assert.equal(win.url,'people-counter://desktop/?mode=booths');
   assert.equal(shell.scheme,'people-counter');
   shell.request({url:'http://127.0.0.1:8766/?mode=booths'},r=>assert.ok(r.cancel));
@@ -331,6 +339,22 @@ test('protected storage check requires a private confirmation and cannot pick re
   assert.equal(gesture(shell.handled),false);
 });
 
+test('a backup folder comes only from the system dialog',async()=>{
+  const shell=await startShell(true),wc=shell.windows[0].webContents;
+  wc.mainFrame={url:shell.windows[0].url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  const request={slot:0,run:2,action:'backup-folder',folder:'/chosen/by/page'};
+  assert.equal(await shell.staff(event,request),false);
+  shell.folder='E:\\Bäckups';
+  assert.equal(await shell.staff(event,{...request,slot:1}),false);
+  assert.equal(await shell.staff(event,{...request,run:0}),false);
+  assert.equal(await shell.staff({...event,senderFrame:{}},request),false);
+  assert.equal(shell.handled,undefined);
+  assert.equal(await shell.staff(event,request),true);
+  assert.deepEqual(shell.handled,[0,2,'backup-folder','E:\\Bäckups']);
+  assert.equal(gesture(shell.handled),false);
+});
+
 test('opening at Windows login requires a trusted window and approval, independent of camera access',async()=>{
   const shell=await startShell(true),wc=shell.windows[0].webContents;
   wc.mainFrame={url:shell.windows[0].url};
@@ -370,19 +394,74 @@ test('a failure with the window open is shown on the window and refuses further 
   assert.equal(shell.exit,1);
   await assert.rejects(shell.requestApi(event,'/state',null),/Counter unavailable/);
 });
-test('closing the window again ends a stop that has not finished',async()=>{
+test('closing hides the window at once and gives the counter time to save',async()=>{
   const shell=await startShell(true);
   const [win]=shell.windows;
   Object.assign(shell.child,{exitCode:null,kill:()=>{shell.killed=true;}});
   const close=()=>win.emit('close',{preventDefault(){}});
-  shell.now=1000;close();
-  shell.now=2500;close();
-  // The counter still has time to save its totals.
+  close();
+  assert.equal(win.visible,false);
+  close();
   assert.ok(!shell.killed);
-  assert.equal(shell.exit,undefined);
-  shell.now=4500;close();
+  assert.equal('exit' in shell,false);
+  shell.child.exitCode=0;
+  shell.child.emit('exit',0);
+  await tick();
+  assert.ok('exit' in shell);
+  assert.equal(shell.errors.length,0);
+  assert.equal(shell.relaunch,undefined);
+  assert.match(shell.log.join(''),/Opened[^]*Closing[^]*Closed\. Engine code 0/);
+});
+test('a counter that does not stop is ended after 15 seconds',async()=>{
+  const shell=await startShell(true);
+  Object.assign(shell.child,{exitCode:null,kill:()=>{shell.killed=true;}});
+  shell.windows[0].emit('close',{preventDefault(){}});
+  shell.timers[15000]();
   assert.ok(shell.killed);
-  assert.equal(shell.exit,1);
+  assert.ok('exit' in shell);
+  assert.match(shell.log.join(''),/not stopped after 15 seconds/);
+});
+test('Quit on the page closes the window the same way',async()=>{
+  const shell=await startShell(true),[win]=shell.windows,wc=win.webContents;
+  shell.child.exitCode=null;
+  wc.mainFrame={url:win.url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  assert.equal((await shell.requestApi(event,'/quit',{confirm:'quit'})).status,200);
+  assert.equal(win.visible,false);
+  assert.equal(typeof shell.timers[15000],'function');
+});
+test('opening the app during a close starts it again afterwards',async()=>{
+  const shell=await startShell(true);
+  shell.child.exitCode=null;
+  shell.app.emit('second-instance');
+  assert.ok(shell.windows[0].focused);
+  shell.windows[0].emit('close',{preventDefault(){}});
+  shell.app.emit('second-instance');
+  assert.equal(shell.relaunch,undefined);
+  shell.child.exitCode=0;
+  shell.child.emit('exit',0);
+  await tick();
+  assert.deepEqual(Array.from(shell.relaunch),[]);
+});
+test('the window log keeps the last engine output and why commands were refused',async()=>{
+  const shell=await startShell(true),wc=shell.windows[0].webContents;
+  shell.child.stderr.emit('data','x'.repeat(9000)+'\nOpenVINO: device lost');
+  shell.child.emit('exit',3221225477);
+  await tick();
+  const text=shell.log.join('');
+  assert.match(text,/engine stopped \(code 3221225477\)\. Restarting once\.[^]*OpenVINO: device lost/);
+  assert.ok(text.length<5500);
+  wc.mainFrame={url:shell.windows[0].url};
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  for(let i=0;i<3;i++)await assert.rejects(shell.requestApi(event,'/state',null),/Counter unavailable/);
+  assert.equal(shell.log.filter(line=>/Refused a command: the app is closing/.test(line)).length,1);
+});
+test('a full disk does not stop the window',async()=>{
+  const shell=await startShell(true);
+  shell.diskFull=true;
+  shell.child.exitCode=0;
+  shell.windows[0].emit('close',{preventDefault(){}});
+  assert.ok('exit' in shell);
 });
 test('one display recovery keeps the existing engine',async()=>{
   const s=await startShell(true);

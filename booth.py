@@ -319,6 +319,13 @@ class Booth:
     def includes(self,i):
         return bool(self.maps and i in self.maps.ids)
 
+    def moved(self,i):
+        # Matches and boundaries describe where the camera used to point.
+        return bool(((self.f.running.get(i) or {}).get('quality') or {}).get('moved'))
+
+    def checking(self,i):
+        return ((self.f.running.get(i) or {}).get('quality') or {}).get('view')=='checking'
+
     def stop(self):
         if not self.key:
             raise ValueError('No active booth total.')
@@ -337,7 +344,7 @@ class Booth:
     def receive(self,i,key,stamp,events):
         if key!=self.key or not self.includes(i):
             return
-        if self.source=='primary' and self.f.projections.state.get(i,{}).get('missing'):
+        if self.moved(i) or self.checking(i) or self.source=='primary' and self.f.projections.state.get(i,{}).get('missing'):
             return
         now=self.f.clock()
         if stamp<=self.last.get(i,-1) or now-stamp>MAX_DELAY or stamp>now+.1 or len(events)+len(self.pending)>LIMIT:
@@ -396,6 +403,11 @@ class Booth:
                 issues.append(f'Camera {i} unavailable')
             elif tuple(job['dims'])!=self.maps.sizes[i]:
                 issues.append(f'Camera {i} needs realignment')
+            elif self.moved(i):
+                issues.append(f'Camera {i} may have moved and is left out of this total. '
+                              'Put it back or match it again, then restart it')
+            elif self.checking(i):
+                issues.append(f'Camera {i} is being compared with its saved view')
             elif self.source=='primary' and self.f.projections.state.get(i,{}).get('missing'):
                 issues.append(f'Camera {i} needs a visible main boundary')
             elif self.source=='openings' and not self.has_gate(i):

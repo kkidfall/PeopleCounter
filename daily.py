@@ -33,6 +33,8 @@ def receipt(ref,digest):
 # The steady clock that times staff matching can reach closing shortly before
 # the wall clock that schedules the shift. Seconds to treat as the same close.
 EARLY=60
+# Seconds a started camera has to show a usable preview.
+OPENING=25
 
 
 class Daily:
@@ -41,17 +43,26 @@ class Daily:
         self.v=fleet.venue
         self.ref=self.digest=self.skip=self.day=self.closed=''
         self.jobs={}
+        self.begun={}
+        # Cameras contributing to the map now. A lost one is retried on its own.
+        self.live=set()
+        self.out={}
+        self.tries={}
+        self.noted=set()
+        # Cameras that moved. A restart would take the new view as correct, so they
+        # stay out, also after a restart of the app, until startup is enabled again.
+        self.held={}
         self.phase='Off'
         self.message=''
         self.alert=False
         self.retry=0
-        self.checked=0
         self.shift_end=0
         self.attempts=0
         fleet.db.executescript("""
         CREATE TABLE IF NOT EXISTS daily_start(
           id INTEGER PRIMARY KEY CHECK(id=1), event INTEGER, ref TEXT, digest TEXT, skipped TEXT);
         CREATE TABLE IF NOT EXISTS daily_log(event INTEGER, stamp INTEGER, message TEXT);
+        CREATE TABLE IF NOT EXISTS daily_held(camera INTEGER PRIMARY KEY, reason TEXT);
         """)
 
     @property
@@ -63,6 +74,7 @@ class Daily:
         row=self.f.db.execute('SELECT event,ref,digest,skipped FROM daily_start').fetchone()
         if row:
             event,self.ref,self.digest,self.skip=row
+            self.held=dict(tuple(r) for r in self.f.db.execute('SELECT camera,reason FROM daily_held'))
             if event!=self.v.key:
                 self.disable('Event changed. Daily startup disabled.')
             else:
@@ -129,12 +141,14 @@ class Daily:
             store.backend.add(ref,receipt(ref,digest))
             with self.f.db as db:
                 db.execute('INSERT INTO daily_start VALUES(1,?,?,?,?)',(event,ref,digest,''))
+                db.execute('DELETE FROM daily_held')
                 db.execute('DELETE FROM event_enrollment WHERE ref=?',(ref,))
         except (OSError,ValueError):
             self.message='Could not protect the schedule approval. Check local storage.'
             store.sweep(force=True)
             return
         self.ref,self.digest,self.skip=ref,digest,''
+        self.held={}
         self.jobs={i:j['id'] for i,j in self.f.running.items()}
         self.phase='Waiting'
         self.message=''
@@ -155,7 +169,8 @@ class Daily:
         for i,run in self.jobs.items():
             if self.f.running.get(i,{}).get('id')==run:
                 self.f.stop(run,i,scheduled=True)
-        self.jobs.clear()
+        for group in (self.jobs,self.begun,self.live,self.out,self.tries,self.noted):
+            group.clear()
         self.shift_end=0
         self.day=''
         self.retry=self.attempts=0
@@ -165,8 +180,10 @@ class Daily:
             return
         with self.f.db as db:
             db.execute('DELETE FROM daily_start')
+            db.execute('DELETE FROM daily_held')
             db.execute('INSERT INTO event_enrollment(event,ref,deadline,active) VALUES(0,?,0,0)',(self.ref,))
         self.ref=self.skip=self.digest=''
+        self.held={}
         self.stop_group()
         self.phase='Off'
         self.message=reason
@@ -187,14 +204,96 @@ class Daily:
         self.log('Stopped for this shift')
 
     def recover(self,reason):
-        n=self.attempts+1
+        n,noted=self.attempts+1,set(self.noted)
         self.stop_group()
-        self.attempts=n
+        # A long outage must not fill the activity list with the same lines.
+        self.attempts,self.noted=n,noted
         self.retry=self.f.clock()+min(60,n*10)
-        self.phase='Retrying'
+        first,self.phase=self.phase,'Retrying'
         self.message=reason
         if n==1:
+            self.log(reason if first=='Starting' and not noted else 'No camera left to count. Retrying')
+
+    def launch(self,i):
+        try:
+            self.jobs[i]=self.f.start(i,selection=self.f.cameras.bound[i][0])
+            self.begun[i]=self.f.clock()
+        except (ValueError,OSError):
+            self.lose(i,f'Camera #{i} is not connected or could not start.')
+
+    def drop(self,i):
+        run=self.jobs.pop(i,None)
+        self.live.discard(i)
+        self.begun.pop(i,None)
+        job=self.f.running.get(i)
+        if job and job['id']==run and job['stop'] is None:
+            self.f.stop(run,i,scheduled=True)
+
+    def lose(self,i,reason):
+        """Leave one camera out and try it again later. The others carry on."""
+        self.drop(i)
+        n=self.tries[i]=self.tries.get(i,0)+1
+        self.out[i]=(self.f.clock()+min(60,n*10),reason)
+        if i not in self.noted:
+            self.noted.add(i)
             self.log(reason)
+
+    def hold(self,i):
+        reason=f'Camera #{i} moved or changed size.'
+        self.drop(i)
+        self.out.pop(i,None)
+        self.held[i]=reason
+        with self.f.db as db:
+            db.execute('INSERT OR REPLACE INTO daily_held VALUES(?,?)',(i,reason))
+        self.log(reason+' Left out until daily startup is enabled again')
+        if not set(self.v.maps)-set(self.held):
+            self.disable(f'Check camera #{i} position and size. Daily startup disabled.')
+
+    def recheck(self,i):
+        """Start a camera that was put back. Its view is compared with the saved one again."""
+        if type(i)!=int or i not in self.held:
+            raise ValueError('That camera is not waiting for a check.')
+        with self.f.db as db:
+            db.execute('DELETE FROM daily_held WHERE camera=?',(i,))
+        del self.held[i]
+        self.f.health.shifted.discard(i)
+        if self.phase=='Counting':
+            self.out[i]=(self.f.clock(),f'Checking camera #{i}.')
+        self.log(f'Checking camera #{i} again')
+
+    def check_cameras(self):
+        f,v=self.f,self.v
+        counting=self.phase=='Counting'
+        for i,run in list(self.jobs.items()):
+            job=f.running.get(i,{})
+            if job.get('id')!=run:
+                # It may have reported a move in the moment before it was lost.
+                if i in f.health.shifted:
+                    self.hold(i)
+                else:
+                    self.lose(i,f'Camera #{i} stopped. Check its connection.')
+            elif job['stop'] is not None:
+                self.lose(i,f'Camera #{i} stopped. Check its connection.')
+            elif (job.get('quality') or {}).get('moved') or (
+                    job.get('dims') and tuple(job['dims'])!=tuple(v.maps[i].size)):
+                self.hold(i)
+            elif v.ready(i):
+                if counting and i not in self.live:
+                    self.live.add(i)
+                    if i in self.noted:
+                        self.noted.discard(i)
+                        self.log(f'Camera #{i} is counting again')
+                if i in self.live and f.clock()-self.begun[i]>60:
+                    self.tries.pop(i,None)
+            elif i in self.live or f.clock()-self.begun[i]>OPENING:
+                self.lose(i,f'No usable preview from camera #{i}.')
+            if not self.armed:
+                return
+        if counting:
+            for i,(due,_) in list(self.out.items()):
+                if due<=f.clock() and i not in f.running:
+                    del self.out[i]
+                    self.launch(i)
 
     def verify(self):
         try:
@@ -242,32 +341,16 @@ class Daily:
             self.day=day
             self.phase='Starting'
             self.message=''
-            self.checked=f.clock()
-            try:
-                keys={row['key'] for row in f.cameras.scan()}
-                missing=[i for i in v.maps if f.cameras.bound[i][0] not in keys]
-                if missing:
-                    self.recover('Reconnect camera #'+str(missing[0])+'.')
-                    return
-                for i in v.maps:
-                    if i not in self.jobs:
-                        self.jobs[i]=f.start(i,selection=f.cameras.bound[i][0])
-            except (ValueError,OSError):
-                self.recover('Camera startup failed. Check USB connections and permissions.')
-                return
-        for i,run in self.jobs.items():
-            job=f.running.get(i,{})
-            if job.get('id')!=run or job['stop'] is not None:
-                self.recover(f'Camera #{i} stopped. Check its connection.')
-                return
-            if (job.get('quality') or {}).get('moved') or (
-                    job.get('dims') and tuple(job['dims'])!=tuple(v.maps[i].size)):
-                self.disable(f'Check camera #{i} position and size. Daily startup disabled.')
-                return
-            if not v.ready(i):
-                if self.phase=='Counting' or f.clock()-self.checked>25:
-                    self.recover(f'No usable preview from camera #{i}.')
-                return
+            self.begun={i:f.clock() for i in self.jobs}
+            for i in v.maps:
+                if i not in self.jobs and i not in self.held:
+                    self.launch(i)
+        self.check_cameras()
+        if not self.armed:
+            return
+        if not (self.live if self.phase=='Counting' else self.jobs):
+            self.recover(' '.join(reason for _,reason in self.out.values()) or 'Check the cameras.')
+            return
         if self.phase=='Counting':
             if not v.staff.automatic or not v.enabled:
                 if self.shift_end and time.time()>=self.shift_end-EARLY:
@@ -283,8 +366,10 @@ class Daily:
         if day!=occurrence(hours,datetime.now()):
             self.stop_group()
             return
+        if not all(v.ready(i) for i in self.jobs):
+            return
         try:
-            v.start_map()
+            v.start_map(cameras=self.jobs)
         except ValueError:
             self.recover('Check the mapped cameras and preview sizes.')
             return
@@ -298,9 +383,12 @@ class Daily:
             self.stop_group()
             return
         self.phase='Counting'
+        self.live=set(self.jobs)
+        self.noted-=self.live
         self.message=''
         self.retry=self.attempts=0
-        self.log('Cameras, map and staff exclusion started')
+        self.log('Cameras, map and staff exclusion started'+(
+            f' with {len(self.live)} of {len(v.maps)} cameras' if len(self.live)<len(v.maps) else ''))
 
     def state(self):
         now=datetime.now()
@@ -310,6 +398,14 @@ class Daily:
                   next=next_open(hours,now,self.skip),canStop=bool(self.armed and day and day!=self.skip),
                   retry=max(0,round(self.retry-self.f.clock())))
         if self.armed:
+            data['cameras']=[len(self.live),len(self.v.maps)]
+            data['out']=[dict(camera=i,held=True,reason=reason+' Put it back, then choose Check again. If it has to stay where it is, disable daily startup and match it again.',retry=None)
+                         for i,reason in self.held.items()]
+            if self.phase=='Counting':
+                data['out']+=[dict(camera=i,reason=reason,retry=max(0,round(due-self.f.clock())))
+                              for i,(due,reason) in self.out.items()]
+                data['out']+=[dict(camera=i,reason=f'Reconnecting camera #{i}.',retry=None)
+                              for i in self.jobs if i not in self.live]
             data['recent']=[list(row) for row in self.f.db.execute(
                 'SELECT stamp,message FROM daily_log WHERE event=? ORDER BY rowid DESC LIMIT 4',(self.v.key,))]
         else:

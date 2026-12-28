@@ -56,7 +56,7 @@ function decoder(ready, show, reply) {
 
 const READ=/^\/(?:devices|state(?:\?[a-z0-9=&-]{1,1024})?)$/;
 const WRITE=new Set(['/start','/stop','/start-selected','/profile-name','/quality','/alignment',
-  '/report','/venue','/edit','/schedule','/link','/locations','/quit']);
+  '/report','/venue','/edit','/schedule','/link','/locations','/alerts','/problem-report','/quit']);
 function channel(child,ready,show){
   let sequence=0;
   const calls=new Map();

@@ -21,6 +21,8 @@ def check_source(source):
 
 
 def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd=False, overlap=False, tracker="classic", calibration=None, verify_passages=False, spots=None, native=False, settings=None):
+    import faults
+    faults.trace(f'camera worker {name}')
     from passage import confirmations
     import app
     import detector
@@ -66,6 +68,7 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
         marks_sent = None
         heads = None
         sample=sample_key=None
+        renewed=0
         while True:
             if pipe.poll(max(0, next_frame-time.monotonic())):
                 command = pipe.recv()
@@ -76,6 +79,9 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
                 elif command[0]=='enroll':
                     if native and type(source)==int:
                         enrollment=command[1]
+                elif command[0]=='renew-view':
+                    processing.renew()
+                    renewed+=1
                 elif command[0]=='arrange' and edit and not native:
                     try:
                         cv.resizeWindow(title,610,round((app.HEADER+panel.height)*610/app.W))
@@ -135,6 +141,9 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
             boxes,weak=detector.analyse(detect,frame,view,processing.level,region,active,tracker)
             if edit:
                 processing.movement(now,view,boxes)
+                if processing.fresh:
+                    pipe.send(('view',processing.fresh))
+                    processing.fresh=None
             if enrollment and now>=enrollment[1]:
                 token,requested=enrollment
                 enrollment=None
@@ -194,7 +203,7 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
             stats=rate.observe(frame)
             if stats:
                 stats.update(processor=detect.processor,available=detect.available,level=processing.level,
-                             moved=processing.moved,obstructed=processing.obstructed,background=bool(processing.reference))
+                             moved=processing.moved,obstructed=processing.obstructed,background=bool(processing.reference),view=processing.view,renewed=renewed)
                 processing.tune(stats['fps'])
                 pipe.send(('quality',stats))
             rendered = panel.draw(view,boxes,name,weak,embedded=native)
@@ -250,7 +259,6 @@ def run_feed(pipe, name, source, boundary, edit, region=None, booth=False, crowd
             result='Failed: saved layout has a different aspect ratio. Restore the previous resolution.'
         else:
             result = 'Failed: '+type(exc).__name__
-            import faults
             faults.record(f'camera worker {name}',exc)
     finally:
         stop.set()

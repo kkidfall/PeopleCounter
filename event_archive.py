@@ -81,11 +81,12 @@ def document(db,event,day):
     return dict(format='pdf',content=base64.b64encode(row[0]).decode('ascii'))
 
 
-def encode(v):
+def encode(v,event=None):
     db=v.f.db
-    event=v.key
+    event=v.key if event is None else event
+    plan=v.plan if event==v.key else json.loads(db.execute('SELECT plan FROM shows WHERE id=?',(event,)).fetchone()[0])
     image=db.execute('SELECT data FROM show_background WHERE event=?',(event,)).fetchone()
-    data=dict(plan=v.plan,image=image[0] if image else '',minutes=[],checks=[])
+    data=dict(plan=plan,image=image[0] if image else '',minutes=[],checks=[])
     for stamp,counts,heat,products,mi,mo,ri,ro,mask in db.execute('''
         SELECT stamp,totals,heat,products,moved_in,moved_out,restored_in,restored_out,mask
         FROM show_minutes LEFT JOIN show_adjustments USING(event,stamp)

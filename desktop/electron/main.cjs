@@ -9,6 +9,22 @@ const {scheme,pages,loadBundle,allowed}=require('./bundle.cjs');
 protocol.registerSchemesAsPrivileged([{scheme,privileges:{standard:true,secure:true}}]);
 let win,engine,control,closing=false,updating=false,ready=false,posted=false;
 const flight=new Map(), pending=new Map();
+// What the window and engine process did, next to the engine's own engine.log.
+// Times, exit codes and error text only. Never pictures, samples or commands.
+const logFile=path.join(process.env.LOCALAPPDATA||app.getPath('appData'),'PeopleCounter','window.log');
+function note(text){
+  try{
+    const disk=require('node:fs');
+    disk.mkdirSync(path.dirname(logFile),{recursive:true});
+    try{if(disk.statSync(logFile).size>262144)disk.renameSync(logFile,logFile+'.1');}catch{}
+    disk.appendFileSync(logFile,new Date().toLocaleString('sv-SE')+'  '+app.getVersion()+'  '+String(text).slice(0,5000)+'\n');
+  }catch{}  // A full disk must not stop the counter.
+}
+const noted=new Set();
+function noteOnce(text){if(!noted.has(text)&&noted.size<40){noted.add(text);note(text);}}
+// Text the engine printed most recently. Native libraries explain an abort only there.
+let printed='';
+function lastWords(){const text=printed.trim();return text?'\n    '+text.split(/\r?\n/).join('\n    '):'';}
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('disable-sync');
@@ -46,6 +62,16 @@ ipcMain.handle('staff-review',async(event,request)=>{
       detail:'Save, read and remove a temporary generated record. No camera or employee sample is used.'});
     if(answer.response!==1||!live())return false;
     engine.stdin.write(JSON.stringify([0,run,action,revision])+'\n');
+    return true;
+  }
+  if(action==='backup-folder'){
+    // The page never names a folder. Only this dialog does.
+    if(!live()||slot!==0||!(Number.isSafeInteger(run)&&run>0))return false;
+    const {filePaths,canceled}=await dialog.showOpenDialog(win,{title:'Choose where to save backups',
+      buttonLabel:'Save backups here',properties:['openDirectory','createDirectory']});
+    const folder=filePaths?.[0];
+    if(canceled||typeof folder!=='string'||!folder.length||folder.length>1024||!live())return false;
+    engine.stdin.write(JSON.stringify([0,run,action,folder])+'\n');
     return true;
   }
   if(action==='daily-enable'){
@@ -93,9 +119,16 @@ ipcMain.handle('staff-review',async(event,request)=>{
   return true;
 });
 ipcMain.handle('counter-request',async(event,path,body)=>{
-  if(!trusted(event)||!ready||closing)throw Error('Counter unavailable');
+  if(!trusted(event)||!ready||closing){
+    noteOnce('Refused a command: '+(closing?'the app is closing':!ready?'the engine is not ready':
+      'unexpected page '+String(event.senderFrame?.url).slice(0,200)));
+    throw Error('Counter unavailable');
+  }
   const mode=event.senderFrame.url===pages[1]?'booths':'single';
-  return control.send(mode,path,body);
+  const reply=await control.send(mode,path,body);
+  // The engine is stopping. Close the window the same way as its own close button.
+  if(path==='/quit'&&reply.status===200)shutdown();
+  return reply;
 });
 ipcMain.handle('startup',async(event,value)=>{
   if(!trusted(event))return false;
@@ -108,44 +141,47 @@ ipcMain.handle('startup',async(event,value)=>{
   return app.getLoginItemSettings({path:process.execPath}).openAtLogin;
 });
 ipcMain.handle('save',async(event,report)=>{
-  if(!trusted(event)||!['csv','json','pdf','xlsx'].includes(report?.format)||typeof report.content!=='string'||
+  if(!trusted(event)||!['csv','json','pdf','xlsx','txt'].includes(report?.format)||typeof report.content!=='string'||
     report.content.length>16000000)return false;
   const ext=report.format;
   const binary=ext==='pdf'||ext==='xlsx';
   const bytes=binary?Buffer.from(report.content,'base64'):report.content;
   if(binary&&bytes.subarray(0,ext==='pdf'?5:2).toString()!==(ext==='pdf'?'%PDF-':'PK'))return false;
-  const {filePath,canceled}=await dialog.showSaveDialog(win,{title:'Save counts',
-    defaultPath:'People Counter.'+ext,filters:[{name:ext.toUpperCase(),extensions:[ext]}]});
+  const {filePath,canceled}=await dialog.showSaveDialog(win,{title:ext==='txt'?'Save problem report':'Save counts',
+    defaultPath:(ext==='txt'?'People Counter problem report.':'People Counter.')+ext,filters:[{name:ext.toUpperCase(),extensions:[ext]}]});
   if(canceled||path.extname(filePath).toLowerCase()!=='.'+ext)return false;
   await fs.writeFile(filePath,bytes,'utf8');
   return true;
 });
-let closingAt=0;
+// Opening the app again during a close starts it once this copy has ended.
+let reopen=false;
+function leave(code){
+  if(reopen)app.relaunch({args:[]});
+  app.exit(code);
+}
 function fail(reason){
   if(closing)return;
-  closing=true;closingAt=Date.now();
+  closing=true;
+  note('Stopped: '+reason+lastWords());
   if(engine?.stdin.writable)engine.stdin.end();
   // Shown on the window itself. A separate box can sit hidden behind it, and
   // until it is answered the window would refuse every command, Quit included.
   if(win&&!win.isDestroyed()&&win.isVisible())
-    dialog.showMessageBoxSync(win,{type:'error',title:'People Counter',message:reason,buttons:['Close']});
-  else dialog.showErrorBox('People Counter',reason);
+    dialog.showMessageBoxSync(win,{type:'error',title:'People Counter',message:reason,detail:'Details are in '+logFile,buttons:['Close']});
+  else dialog.showErrorBox('People Counter',reason+'\n\nDetails are in '+logFile);
   if(engine&&engine.exitCode===null)engine.kill();
   app.exit(1);
 }
 function shutdown(){
-  if(closing){
-    // Closing the window again, when a stop has not finished, ends the app now.
-    if(Date.now()-closingAt>3000){
-      if(engine&&engine.exitCode===null)engine.kill();
-      app.exit(1);
-    }
-    return;
-  }
-  closing=true;closingAt=Date.now();
+  if(closing)return;
+  closing=true;
+  note('Closing');
+  // The engine still saves totals and tidies old versions for a few seconds. Nothing
+  // on the page can be used meanwhile, so do not leave it on screen looking broken.
+  if(win&&!win.isDestroyed())win.hide();
   if(engine?.stdin.writable)engine.stdin.end();
-  if(!engine||engine.exitCode!==null)app.exit();
-  else setTimeout(()=>{engine.kill();app.exit();},15000).unref();
+  if(!engine||engine.exitCode!==null)leave();
+  else setTimeout(()=>{note('The engine had not stopped after 15 seconds and was ended.'+lastWords());engine.kill();leave();},15000).unref();
 }
 function openWindow(){
   let assets;
@@ -181,7 +217,8 @@ function openWindow(){
     }catch{fail('The embedded preview could not start. Reinstall the complete Windows package.');}
   });
   let reloaded=false;
-  wc.on('render-process-gone',()=>{
+  wc.on('render-process-gone',(_event,details)=>{
+    note('Display process ended: '+details?.reason+' (code '+details?.exitCode+')');
     if(closing||updating)return;
     if(reloaded||!posted)return fail('The display closed unexpectedly. Reopen the app.');
     reloaded=true;posted=false;flight.clear();pending.clear();
@@ -192,12 +229,15 @@ function openWindow(){
   delete env.PYTHONPATH; delete env.PYTHONHOME;
   engine=spawn(path.join(root,'engine','python.exe'),
     ['-I','-S','-B','-X','utf8',path.join(root,'app','entry.py'),'--electron-window'],
-    {cwd:root,env,windowsHide:true,stdio:['pipe','pipe','ignore']});
+    {cwd:root,env,windowsHide:true,stdio:['pipe','pipe','pipe']});
+  note('Opened. Engine process '+engine.pid);
+  engine.stderr.setEncoding('utf8');
+  engine.stderr.on('data',text=>{printed=(printed+text).slice(-4000);});
   engine.on('error',()=>fail('Cannot start the local counter. Check the installation.'));
   engine.stdin.on('error',()=>{});
   engine.on('exit',async code=>{
     if(updating&&ready&&code===0)return;
-    if(closing||ready&&code===0){closing=true;app.exit();return;}
+    if(closing||ready&&code===0){closing=true;note('Closed. Engine code '+code);leave();return;}
     if(code===49){
       closing=true;
       const result=await dialog.showMessageBox({type:'warning',title:'People Counter',
@@ -207,8 +247,12 @@ function openWindow(){
       if(result.response===0)app.relaunch({args:[]});
       app.exit();return;
     }
+    // Let the engine's final message arrive before the app moves on.
+    if(!engine.stderr.readableEnded)await new Promise(done=>{engine.stderr.once('end',done);setTimeout(done,300);});
+    if(closing)return leave();
     if(recoverable({posted,closing,updating,code,retried:process.argv.includes('--counter-retried')})){
       closing=true;
+      note('The engine stopped (code '+code+'). Restarting once.'+lastWords());
       app.relaunch({args:['--counter-retried']});
       app.exit(1);return;
     }
@@ -349,7 +393,9 @@ require('node:fs').mkdirSync(shellData,{recursive:true});
 app.setPath('userData',shellData);
 if(!app.requestSingleInstanceLock())app.quit();
 else {
-  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
+  app.on('child-process-gone',(_event,details)=>note('Helper process ended: '+details?.type+' '+details?.reason+' (code '+details?.exitCode+')'));
+  process.on('uncaughtExceptionMonitor',error=>note('Window error: '+(error?.stack||error)));
+  app.on('second-instance',()=>{if(closing){reopen=true;return;}if(win){if(win.isMinimized())win.restore();win.focus();}});
   app.on('before-quit',e=>{if(!closing){e.preventDefault();if(!updating)shutdown();}});
   app.whenReady().then(openWindow).catch(e=>fail(e.message));
 }

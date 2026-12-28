@@ -183,8 +183,6 @@ function boothView(data){
     (ready?'Counting':'Partial coverage')+' · '+b.live.length+' of '+b.ids.length+' cameras · '+
       (b.source==='primary'?'Main areas':'Opening lines')+(b.warning?' · '+b.warning:''):
     (b.entered||b.departed?'Paused · Today’s counts are saved':'Combine overlapping cameras into one estimate');
-  el('boothIn').textContent=b.enabled||b.entered||b.departed?b.entered:'—';
-  el('boothOut').textContent=b.enabled||b.entered||b.departed?b.departed:'—';
   el('boothDetail').textContent=b.enabled||b.merged||b.uncertain?
     [b.merged+' likely duplicates merged',b.uncertain+' uncertain groups',b.pending+' pending',b.skipped+' skipped',
      ...(b.approximate?['3-point alignment is approximate']:[]),
@@ -238,7 +236,6 @@ function fleetView(data,profile) {
   const totals=data.openings;
   el('openingTotals').hidden=!totals||!!data.booth?.enabled;
   if(totals) {
-    el('openingNumbers').textContent=totals.entered+' in · '+totals.departed+' out';
     const live=totals.lines && totals.running===totals.lines;
     el('lineStatus').textContent=totals.running+' of '+totals.lines+' lines running'+(live?'':' · Coverage incomplete');
     el('lineStatus').classList.toggle('warn',!live);
@@ -460,7 +457,7 @@ async function refresh() {
       updateScreens(data);
       el('connection').textContent='Local monitoring';
       if(!['Stalled','Offline','Starting'].includes(active?.status))el('hint').textContent=monitoring?'Choose a preview to edit spots. Click a person to follow them, or drag to change the primary rectangle.':
-        demo?'Sample scene · No camera needed.':'Cameras stay off until you start them. Video stays on this computer.';
+        demo?'Sample scene · No camera needed.':'Cameras stay off until you start them. Nothing is sent unless you connect GameReady.';
     }
     if(!bridge&&data.native)updateNativeEditors(data);
     toolsView(data,p);
@@ -484,9 +481,9 @@ async function refresh() {
     if(!el('boothTotal').hidden)el('boothHealth').textContent='Offline · Last known totals';
     el('connection').textContent='Station offline · Last known values';
     el('failure').hidden=false;
-    // The window refuses every command once its link to the counter has ended.
+    // The window refuses every command while it closes and after the counter has stopped.
     el('failure').textContent=/Counter unavailable|local counter closed/.test(error.message)?
-      'This window has lost its link to the counter. Close the window and open People Counter again.':
+      'The counter is closing or has stopped. If this window stays open, close it and open People Counter again.':
       'Cannot refresh the local counter. Retrying… '+error.message;
     el('status').textContent='Offline';
     el('toggle').disabled=el('link').disabled=true;
@@ -1597,7 +1594,7 @@ function updateScreens(data){
     v.editor.update(p,data);
     v.model.textContent=booths?profileSource(p):data.demoScene?'Demo':profileSource(selected);
     v.model.title=v.model.textContent;
-    v.counts.textContent='In '+(p.entered??0)+'   Out '+(p.departed??0);
+    v.counts.textContent='This camera: '+(p.entered??0)+' in, '+(p.departed??0)+' out';
     v.stop.disabled=busy||p.status==='Stopping';
     v.stop.textContent=data.venue?.daily?.armed?'Stop booth for today':'Stop';
     v.stop.setAttribute('aria-label',data.venue?.daily?.armed?'Stop booth for today':'Stop '+p.name);

@@ -288,7 +288,16 @@ body.monitor #deviceList{margin:5px 0}
 .boothNumbers{display:flex;gap:26px;align-items:center;color:var(--sub);font-size:14px}
 .boothNumbers div{display:flex;align-items:center;gap:10px}
 .boothNumbers strong{font-size:29px;line-height:1.2;letter-spacing:-.8px;font-variant-numeric:tabular-nums;color:var(--blue)}
-#boothOut{color:var(--mint)}
+#mainCount{margin-bottom:16px;background:var(--paper,white);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:16px 20px}
+#mainCount p,#otherTotals small{font-size:13px;color:var(--sub);margin:4px 0 0}
+#mainCount .boothNumbers strong{font-size:44px;letter-spacing:-1.5px}
+#mainIn{color:var(--mint)}
+#mainCount.paused strong{opacity:.55}
+#otherTotals{margin-top:12px;font-size:14px}
+#otherRows small{display:block;margin:0 0 8px}
+#otherRows .measure{display:flex;justify-content:space-between;gap:12px;margin-top:8px}
+#otherRows b{font-size:14px;line-height:1.4;letter-spacing:0;font-variant-numeric:tabular-nums}
+#viewTools:not(:empty){display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 #boothSetup{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
 #boothForm{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:10px 24px}
 #boothForm fieldset{grid-row:span 2;min-width:0;margin:0;padding:0;border:0}
@@ -353,8 +362,6 @@ main.placing #screens .tile:not(.placingView){display:none}
 #study .metricGrid>div{padding:16px 20px}
 #study .metricGrid small{margin:0 0 6px;font-weight:520}
 #study .metricGrid strong{font-size:28px;letter-spacing:-1px;font-variant-numeric:tabular-nums}
-#study .metricGrid>div:first-child strong{color:var(--mint)}
-#study .metricGrid>div:nth-child(2) strong{color:var(--blue)}
 #floorView,.split{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) minmax(310px,32%);align-items:start}
 #floorView.bigMap,.split{grid-template-columns:repeat(2,minmax(0,1fr))}
 #floorView.bigMap{display:block}
@@ -433,7 +440,7 @@ html[data-theme=dark] :is(button:hover,button[aria-pressed=true],#workNav button
 html[data-theme=dark] :is(.previewEditor span,#deviceList span,#cards small,.linkedAreas small,.linkedAreas summary,#cards button[aria-pressed=true] strong,small,summary){color:var(--sub)}
 html[data-theme=dark] :is(button.action,button.go,#toggle){background:#315ade;color:white}
 html[data-theme=dark] :is(#stopGroup,#toggle.stop){background:#561e35;color:#ffc6d0}
-html[data-theme=dark] :is(#boothSetup,#boothChoices label,.boothConfirm,#hoursTool .days,.boothNumbers>div,th,#deviceCount,#badge,#buildTag,.areaWait){background:var(--surface);color:var(--sub)}
+html[data-theme=dark] :is(#boothSetup,#boothChoices label,.boothConfirm,#hoursTool .days,th,#deviceCount,#badge,#buildTag,.areaWait){background:var(--surface);color:var(--sub)}
 @media(max-width:970px){
   #floorView,.split{grid-template-columns:1fr}
   #study .metricGrid{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}

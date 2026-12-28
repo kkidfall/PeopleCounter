@@ -1,7 +1,11 @@
-"""Start three real file workers from the schedule, never open hardware."""
+"""Start three real file workers from the schedule, never open hardware.
+
+With --lost, one worker is killed. The other two must count the visitor and it must rejoin.
+"""
 from datetime import datetime, timedelta
 from functools import partial
 import os
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -25,21 +29,41 @@ def file_worker(files,pipe,name,index,*rest):
     run_feed(pipe,name,str(path),*rest)
 
 
+def lose_one(f):
+    d,v=f.daily,f.venue
+    others={i:f.running[i]['id'] for i in (1,3)}
+    f.running[2]['process'].kill()
+    wait(f,lambda:2 not in f.running and 2 in d.out)
+    d.out[2]=(f.clock()+1000,d.out[2][1])
+    wait(f,lambda:v.today()['departed']>=1)
+    totals=v.today()
+    assert totals['entered']==totals['departed']==1 and not totals['auto_in'] and not totals['auto_out'],totals
+    assert d.phase=='Counting' and v.staff.automatic and v.expected()==[1,3]
+    print('Worker 2 killed. The other two counted one visitor in and out.',flush=True)
+    d.out[2]=(0,'')
+    wait(f,lambda:2 in d.live and f.clock()-v.samples.get(2,(-1,))[0]<.5)
+    assert v.expected()==[1,2,3] and v.staff.automatic
+    assert {i:f.running[i]['id'] for i in (1,3)}==others
+    print('Worker 2 rejoined the map. Workers 1 and 3 never stopped.',flush=True)
+
+
 def main():
     import numpy as np
     from openvino_telemetry.utils.opt_in_checker import OptInChecker
     assert OptInChecker().check(False).name=='DECLINED'
     os.environ['PEOPLE_COUNTER_WINDOWS_DESKTOP']='1'
+    lost='--lost' in sys.argv
     with TemporaryDirectory(dir='.') as temp:
         folder=Path(temp).resolve()
-        feeds=list(videos(folder))
+        feeds=list(videos(folder,3 if lost else 1))
         files=[feed['source'] for feed in feeds]
         for i,feed in enumerate(feeds):
             feed['source']=i
         store=FixtureStorage()
+        devices=[dict(index=i,key='fixture'+str(i),name='Test') for i in range(3)]
         def open_fleet():
             f=Fleet(folder/'auto.db',dict(feeds=feeds),True)
-            f.cameras=CameraMap(f,lambda:[dict(index=i,key='fixture'+str(i),name='Test') for i in range(3)])
+            f.cameras=CameraMap(f,lambda:devices)
             f.venue.staff.enable_storage(store)
             f.display=Preview()
             return f
@@ -78,13 +102,17 @@ def main():
                 wait(f,lambda:f.daily.phase=='Counting')
                 assert len(f.running)==3 and f.venue.staff.automatic
                 print('Scheduled start after reopen. Three workers ready, simulated storage unlocked.',flush=True)
-                wait(f,lambda:f.daily.phase=='Retrying',timeout=45)
+                if lost:
+                    lose_one(f)
+                # A finished clip would start again. Unplug them all instead.
+                devices.clear()
+                wait(f,lambda:f.daily.phase=='Retrying',timeout=60)
                 assert not f.venue.enabled and not f.venue.staff.gallery
                 f.daily.disable()
                 wait(f,lambda:not f.running)
                 totals=f.venue.today()
                 print('Scheduled files',totals,flush=True)
-                assert totals['entered']==totals['departed']==totals['complete']==1
+                assert lost or totals['entered']==totals['departed']==totals['complete']==1
                 assert totals['merged'] and not totals['auto_in'] and not totals['auto_out']
                 print('End of file paused group. No camera or biometric comparison. Telemetry declined.')
             finally:

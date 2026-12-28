@@ -198,6 +198,26 @@ class BoothTests(TestCase):
         finally:
             other.close()
 
+    def test_a_bumped_camera_is_left_out_and_named_beside_the_total(self):
+        self.link(1,2,M,4)
+        self.link(2,3,N,5)
+        self.action('booth-start',**self.start)
+        b=self.f.booth
+        self.f.running[2]['quality']=dict(moved=True)
+        # The same visitor, seen by the bumped camera somewhere else.
+        for i in (1,2,3):
+            x,y=evidence(i,225).point
+            b.receive(i,b.key,10,[(True,(x+220,y+90) if i==2 else (x,y))])
+        self.now=12.3
+        b.advance()
+        state=self.f.state(1)['booth']
+        self.assertEqual(state['entered'],1)
+        self.assertEqual(state['live'],[1,3])
+        self.assertIn('Camera 2 may have moved',state['warning'])
+        self.f.running[2]['quality']=dict(moved=False)
+        self.assertEqual(self.f.state(1)['booth']['live'],[1,2,3])
+        self.assertFalse(self.f.state(1)['booth']['warning'])
+
     def test_upgrade_old_pair_without_connecting_the_points(self):
         self.action('begin',ids=[1,2],method='manual')
         quad=[POINTS[n] for n in (0,2,1,3)]

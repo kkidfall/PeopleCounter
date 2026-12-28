@@ -9,7 +9,7 @@ import stat
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-PUBLIC = '0.9.15'
+PUBLIC = '0.9.16'
 # benchmark_floor.py --previous loads the 0.9.3 tracker.
 PINS = {PUBLIC, '0.9.3'}
 APP = 'People Counter.app'

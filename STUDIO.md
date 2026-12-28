@@ -1,24 +1,26 @@
-# People Counter 0.9.16 · Local preview
+# People Counter 0.9.17 · Local preview
 
-This build is for an attended rehearsal. Public releases and automatic updates remain at 0.6.9. No live remote station connection, remote preview or data upload is part of the event workspace.
+This build is for an attended rehearsal. There is no live remote station connection. Counts and camera stills are sent only if you connect [GameReady](#gameready).
 
 ## Guided setup
 
 Select **Setup guide** in the camera workspace. Each row opens the corresponding controls. The guide shows which views are live and registered, whether a booth perimeter is drawn, whether shared counting has started and whether the current plan has an observer check in both directions. It does not start devices, enable staff exclusion or change the schedule. Finish any drawing or observer check before using the guide.
 
-With reconnect enabled, an unscheduled camera that disconnects can retry after 3, 6, 12, 24 and 30 seconds. Retries use the same saved device identity. A name or USB index alone is insufficient. Check **Cameras** for failures and restart from **Live**. Daily startup has its own recovery process. If a mapped camera stops during manually started automatic staff exclusion, shared map counting pauses and working samples clear. Check the cameras, restart the map and resume exclusion. Other camera totals are still independent.
+**Retry lost USB** is on by default. An unscheduled booth camera that disconnects retries after 3, 6, 12, 24 and 30 seconds. Retries use the same saved device identity. A name or USB index alone is insufficient. Check **Cameras** for failures and restart from **Live**. Daily startup has its own recovery process. If a mapped camera stops during manually started automatic staff exclusion, shared map counting pauses and working samples clear. Check the cameras, restart the map and resume exclusion. Other camera totals are still independent.
 
-**Unexpected errors.** If one camera's data causes an internal error, that camera stops with **Failed: internal error** and the others keep running. A background step that fails once is skipped and tried again. One that fails on every attempt for 10 seconds stops the app as before. Each error is written to `engine.log` in the app's data folder: `%LOCALAPPDATA%\PeopleCounter` on Windows, `~/Library/Application Support/PeopleCounter` on Mac, `~/.local/state/PeopleCounter` on Linux and `.local` when run from source. An entry has the time, the step, the error message and code locations. It has no pictures or staff samples. The same error is written at most once a minute. The file is replaced after 256 KB with one earlier copy kept as `engine.log.1`.
+**Unexpected errors.** If one camera's data causes an internal error, that camera stops with **Failed: internal error** and the others keep running. A background step that fails once is skipped and tried again. One that fails on every attempt for 10 seconds stops the app as before. Each error is written to `engine.log` in the app's data folder: `%LOCALAPPDATA%\PeopleCounter` on Windows, `~/Library/Application Support/PeopleCounter` on Mac, `~/.local/state/PeopleCounter` on Linux and `.local` when run from source. An entry has the time, the step, the error message and code locations. It has no pictures or staff samples. The same error is written at most once a minute. The file is replaced after 256 KB with one earlier copy kept as `engine.log.1`. The entry for a camera that failed includes its worker's exit code. `crash.log` in the same folder has the code location if camera, video or detection libraries end a process at once. Windows can also list an error there that a camera driver recovered from, so an entry alone does not mean the app stopped. On Windows `window.log` records when the app opened and closed, why it stopped and the last text the engine printed. Both have times, error text and code locations only, and follow the same size limit when the app starts or writes.
+
+**Sleep.** While a camera runs or a schedule is on, the Windows and Mac apps ask the computer not to sleep. The screen can still turn off. This ends when the cameras stop and schedules are off, or when the app closes. It cannot prevent sleep from closing a laptop lid, pressing the power button or running out of battery, and Windows can limit it on battery power. Keep the computer plugged in.
 
 ## Open the preview
 
-Quit older versions, stop schedules and back up the local data folder while the app is closed before testing with important history. The preview adds tables to the same local booth database. Use the files in `dist/0.9.16` and check them against `SHA256SUMS`.
+Quit older versions, stop schedules and back up the local data folder while the app is closed before testing with important history. The preview adds tables to the same local booth database. Use the files in `dist/0.9.17` and check them against `SHA256SUMS`.
 
 | Computer | Local build | Requirements and status |
 | --- | --- | --- |
-| Windows 11 x64 | PeopleCounter-0.9.16-win-x64.exe | Run the installer and start the versioned shortcut. Windows media components and the Microsoft Visual C++ x64 runtime are required. Electron, Python 3.11 and the runtime wheels are bundled. |
+| Windows 11 x64 | PeopleCounter-0.9.17-win-x64.exe | Run the installer and start the versioned shortcut. Windows media components and the Microsoft Visual C++ x64 runtime are required. Electron, Python 3.11 and the runtime wheels are bundled. |
 | Apple silicon Mac | PeopleCounter-macOS-arm64.zip | macOS 14 or later. The project launcher uses the extracted app. AppKit and WebKit, local Python 3.12 and OpenVINO 2026.5.1. Development signing only. If verification fails, stop and keep protections enabled. |
-| Ubuntu 22.04 x64 | people-counter_0.9.16_amd64.deb | Desktop session, distribution package dependencies and browser. Uses the loopback dashboard with separate OpenCV preview windows. Native face review is unavailable. |
+| Ubuntu 22.04 x64 | people-counter_0.9.17_amd64.deb | Desktop session, distribution package dependencies and browser. Uses the loopback dashboard with separate OpenCV preview windows. Native face review is unavailable. |
 
 Windows and Linux use the existing Python 3.11 runtime pins in requirements.txt. This preview needs no new model or cloud account. Operating system camera permissions and working drivers are still required for webcams. In-app GitHub update checks are a separate function on Mac and Windows. Disconnect automatic updates under Updates when running a strictly offline show. No preview has been pushed to that feed.
 
@@ -48,7 +50,9 @@ Choose **All mapped cameras** for a layout estimate with feeds stopped. Under **
 4. **Stop for today** stops the whole monitored group and skips the rest of the current shift even across restarts. Stopping a managed camera or locking the team does the same. **Disable daily startup** stops current and future scheduled runs. To resume a skipped shift, disable and enable again. Disable before changing the event, cameras, alignment, processing or team. Removing a saved sample turns daily startup off.
 5. Each shift closes automatically. Working copies are cleared, the map pauses and the webcams stop. A closing earlier than opening belongs to the following morning. The last date is the last allowed start date. Use a stable local clock and time zone. Check daylight saving transitions manually. The last closing ends the approval and starts deletion of the event samples. If closed, the app performs cleanup on reopening. Staff matching can time out up to a minute before the scheduled closing when the computer's clock was adjusted during the shift. The app treats that as the normal close. It stops the group, keeps the approval and starts again at the next opening. Matching that stops earlier in the shift still disables daily startup.
 
-Daily startup waits for every assigned camera and every saved sample before recording **map visitor totals**. Individual camera counters may run during startup. A missing, stalled or failed feed pauses the group. The app tries the same saved devices again after 10 seconds, then waits up to 60 seconds between retries during that shift. No backfill is possible. Recheck framing after reconnecting. A detected camera shift, a size mismatch, a changed setup or an unlock failure disables daily startup. Check the cause and approve again. A stable camera ID and matching preview dimensions cannot establish that the camera stayed in place.
+Daily startup waits up to 25 seconds for the assigned cameras, then records **map visitor totals** with those that are ready. Every saved sample must unlock first. If a camera is missing, stalls or fails, the others keep counting and staff exclusion stays on. The banner names the camera and shows how many are counting. The app tries the same saved device again after 10 seconds, then waits up to 60 seconds between tries during that shift. It rejoins the map without interrupting the others. Areas only the missing camera sees are not counted meanwhile, and no backfill is possible. If every camera is lost, the map pauses and the whole group retries. An observer check ends when a camera stops and needs all cameras to start.
+
+A camera that has moved, or whose preview changed size, is left out until someone checks it at the computer. Put it back, then choose **Check camera again** in the daily startup banner. If it has to stay in its new place, disable daily startup, match it again and enable startup. It stays out on later days and after reopening the app. If that happens to every camera, daily startup turns off. A changed setup or an unlock failure also turns it off. Each start also compares the view with the saved one. See **Movement check** below.
 
 The desktop stores a separate protected approval tied to the event plan, camera bindings, processing, team records and expiry. SQLite holds the reference, setup digest, skipped shift and the most recent 100 scheduler messages across events. Setup backups, restored layouts, exported counts and station snapshots omit approvals and staff samples. Disabling startup removes approval, while saved samples retain their existing deadline. No browser command can enable this schedule.
 
@@ -84,7 +88,7 @@ The app never saves enrollment photographs. It keeps aggregate crossings without
 ## Check, report and recover
 
 - In **Cameras → Camera processing**, stop the selected camera and its schedule, pause the map and enable **Focus area**. Enter left, top, right and bottom percentages measured from the top left. Use tenths of a percent for fine adjustments. Even a few pixels can change detections. For example, 15, 5, 85, 95 keeps the middle 70% of width and 90% of height. Save and restart. Check the dashed gold outline in Live and the map coverage grid. Leave room for whole bodies and approaches on both sides of every perimeter. Detection outside the rectangle is lost across all counting modes. The full preview stays visible. Clearing the option returns to the profile default. The setting follows the camera profile across events.
-- **Cameras** shows camera readiness, processing rate, storage, processor and movement warnings. Set lens correction before alignment. Changing the lens invalidates camera geometry. Adaptive detail and GPU preference are optional. A shifted camera pauses its map contributions. Verify and remap it. No warning guarantees stability. Retry lost USB is opt-in, uses the same bound device and tries at most five times per short failure sequence. It does not override a manual stop.
+- **Cameras** shows camera readiness, processing rate, storage, processor and movement warnings. Set lens correction before alignment. Changing the lens invalidates camera geometry. Adaptive detail and GPU preference are optional. A shifted camera is left out of the map and the booth total, and the camera workspace shows a warning. Put it back or match it again, then restart it. The warning stays through automatic USB retries. Movement while a camera is unplugged is not detected. No warning guarantees stability. Retry lost USB is on unless you turn it off, uses the same bound device and tries at most five times per short failure sequence. It does not override a manual stop.
 - **Start manual check** and have an independent observer tap the real crossings for up to ten minutes. Use separate visitor and staff buttons for each direction. Each tap can match one detection of the same role in the same direction within 1.25 seconds. To check misclassification, space crossings at least three seconds apart. The app compares roles only when a same-direction tap and detection are each other’s sole candidates. Ambiguous taps are reported separately. A missed detection cannot establish a role error. F1 is twice the matched count divided by the sum of observed and detected counts. The check stores aggregate scores and excludes the check from event analytics. Individual camera counters continue. Repeat after changing equipment or the plan.
 - **Analytics** shows 15-minute intervals, hours and days. Completed visits support duration and engagement estimates. People lost while inside may have incomplete visits. Passes, stops and capture rate depend on seeing the surrounding aisle. Visible occupancy is an estimate from current tracks. Merged and uncertain samples count observations.
 - **Cameras** flags a sustained near-blank view or severe loss of detail. Inspect the lens and lighting. A blank wall or darkness can trigger this warning. Partial obstructions can be missed. It does not stop counting or delete measurements.
@@ -100,6 +104,46 @@ The app never saves enrollment photographs. It keeps aggregate crossings without
 **Display → Smooth areas** blends nearby values into gradients on all four layers. The perimeter clips the colors and areas without recorded coverage cannot light up as quiet. Look for patterns across the booth. The color between readings is an estimate. **Recorded cells** shows the original 36 × 20 measurements. Both views use the same stored numbers and comparison scale. Point or use the arrow keys for the exact cell values. The display choice also affects historical layers on the floor plan. Live camera coverage keeps its grid.
 
 Use a separate event when the floor plan changes. Historical layers use the selected event’s current geometry. They cannot reconstruct a previous camera or furniture layout. Playback uses only aggregate grids.
+
+## Movement check
+
+Once a camera is matched, placed on the map or has a boundary drawn, the app saves the position and pattern of about 300 details in its background, with people left out. It saves no picture. Every later start compares the new view with them, so a camera moved overnight or while unplugged is noticed.
+
+- **Moved** leaves the camera out of the map and booth total and names it above every page. Put it back and restart it, or match it again.
+- **Looks different** means the app cannot tell, for example with other lighting, a rearranged booth, a plain wall or a very large move. The camera keeps counting. Check its picture. If it points the right way, choose **Use this view** under **Cameras**.
+- Cameras set up in an earlier version have nothing to compare with. Their first start in this version saves the view as it is, so check them once.
+
+On 34 recorded clips the same view, also darker, brighter or nudged by 5 pixels, was never called moved. Shifts of 25 pixels, tilts of 4 degrees and small zooms were caught in 32 to 34 of 34. Larger moves were called moved less often and otherwise reported as different. This was not tried on real booth cameras.
+
+## Main number
+
+**Visits today** above every page shows one total. The floor map is used while it runs, then the booth total. When neither runs, the app shows the first of these with counts today: floor map, booth total, opening lines, cameras. The line under the title says where the number comes from and whether someone seen by two cameras counts twice. **Other totals** lists the rest. They count in different ways and can differ.
+
+## Automatic backup
+
+Under **Events → Automatic backup**, choose a folder or USB stick. It is off until you do. After closing time, or midnight without event hours, and again when you quit, the app saves one file per event with floor map history and one spreadsheet with the camera, opening line and booth counts of the last day. Bring an event back with **Restore event copy**. The spreadsheet is for reading only.
+
+A file is written beside the old one, checked, then swapped in. Files the app did not write are never replaced and nothing is deleted. If the stick is missing or full, a warning shows above every page and the app tries again every ten minutes. Quitting waits a few seconds at most. The files are not encrypted. They hold no staff samples or camera images.
+
+## GameReady
+
+Optional and off by default. This is the only feature that sends booth status, counts or pictures to the internet. Staff with the People Counter area in GameReady see this booth on the web page and in the GameReady Check-in iPhone app.
+
+1. In GameReady, open **People Counter**, add a counter and copy its pairing code.
+2. In this app, open **Settings → GameReady**, paste the code and choose **Connect**.
+3. For phone alerts, open **Counter** in GameReady Check-in and switch them on. Then choose **Send a test**.
+
+**Show today’s counts** is on once connected. It sends the main number, where it comes from and each camera’s own totals, about every 30 seconds while counting.
+
+**Show camera pictures** is off until you switch it on, and goes back to off when you disconnect or use a new code. Pictures show your visitors. While someone has the cameras open in GameReady, this computer sends a small still from each running camera every two seconds, and Settings says that someone is looking. It is not video and has no sound. GameReady holds only the newest still of each camera and deletes it when nobody is looking. Everyone with the People Counter area can open them.
+
+You get a message when a camera drops, is covered or moves, when counting stops, when daily startup turns itself off, when a backup fails and when the app is closed while counting. A problem has to last about 20 seconds and is sent once, with another message when it is over. Stopping a camera yourself sends nothing. If the computer loses power or internet while counting, the GameReady page shows **Not responding** after about three minutes. The phone message about that can take up to an hour.
+
+The app always sends whether counting is on, how many cameras work, its version and the alert text, which can hold a camera’s name. It never sends event names or staff samples. Anyone with the pairing code can send alerts, counts and pictures under this computer’s name, so do not share it. **Disconnect** removes it here.
+
+## Problem report
+
+**Settings → Save problem report** writes one text file with the logs, camera status and recent startup messages. Pictures, staff samples, counts, event and camera names, stream addresses, your user name and the pairing key are left out. Nothing is sent. Read it before you pass it on.
 
 ## Reports and event copies
 

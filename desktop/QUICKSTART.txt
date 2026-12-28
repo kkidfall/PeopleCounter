@@ -1,4 +1,4 @@
-People Counter 0.9.16   |   Local preview
+People Counter 0.9.17   |   Local preview
 
 See STUDIO.md for the new Floor plan, Events, Analytics and Cameras tabs.
 Use Floor plan > New L-shaped booth to create the example as a new event.
@@ -29,8 +29,8 @@ Misses and false matches are possible. Correct totals in Analytics.
 This preview has not been published to the automatic update feed.
 
 On Windows stop any active feeds, choose Quit app in the old dashboard,
-then close the old windows and run the full 0.9.16 installer. Open People
-Counter 0.9.16 from the desktop or Start menu. Look for 0.9.16 and Windows
+then close the old windows and run the full 0.9.17 installer. Open People
+Counter 0.9.17 from the desktop or Start menu. Look for 0.9.17 and Windows
 inside the app and the Connected cameras picker. Windows now reads its
 own dashboard files and uses a private pipe for commands and previews.
 If the history is in use, quit the older counter before choosing Retry.
@@ -106,8 +106,9 @@ A newer stable release downloads in the background. When Update ready
 appears, stop all feeds, disable schedules and choose Install and restart.
 You will be asked to confirm. Back up your history before upgrading.
 Updates also lets you check now or turn off automatic updates. Turning
-them off removes the cached installer and stops future checks. Camera
-video and counts stay local. See GITHUB-UPDATES.md for details.
+them off removes the cached installer and stops future checks. Updating
+sends no video or counts. Counts and camera stills are sent only if you
+connect GameReady in Settings. See STUDIO.md and GITHUB-UPDATES.md.
 Linux uses manual DEB upgrades.
 
 To install updates from disk, choose Install from a local file in Updates.

@@ -1,6 +1,22 @@
 # Desktop test builds
 
-**0.9.16** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.16. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+**0.9.17** · [Daily startup, tradeshow enrollment, staff and visitor checks, floor plan and installation](STUDIO.md). Published to the public update feed as v0.9.17. Face comparison is off by default and available only in supervised Windows and Mac desktop tests.
+
+## Public release 0.9.17: counts, cameras and alerts in GameReady
+
+[Downloads](https://github.com/kkidfall/PeopleCounter/releases/tag/v0.9.17). The links below are local build paths.
+
+[Windows installer](dist/0.9.17/PeopleCounter-0.9.17-win-x64.exe) · [Windows offline check kit](dist/0.9.17/PeopleCounter-0.9.17-windows-check.zip) · [Apple silicon ZIP](dist/0.9.17/PeopleCounter-macOS-arm64.zip) · [Ubuntu x64](dist/0.9.17/people-counter_0.9.17_amd64.deb) · [Checksums](dist/0.9.17/SHA256SUMS)
+
+- **GameReady.** Optional and off until a pairing code is entered. Sends today's counts, camera status and alerts. Camera stills are a second switch, off by default, and are sent only while someone has the cameras open. See [GameReady](STUDIO.md#gameready) for what is sent.
+- **One camera failing no longer stops the rest.** Daily startup waits at most 25 seconds for a missing camera, counts with the others and lets it rejoin by itself.
+- **Movement check at every start.** A camera that has moved since setup is left out and named. An uncertain one keeps counting with a warning. Cameras set up in an earlier version save their view at the first start and are not checked until the next.
+- **One main number** above every page, with where it comes from.
+- **Automatic daily backup** to a chosen folder or USB stick. Off until a folder is chosen.
+- **Problem report** without pictures, face data, counts or names.
+- **Sleep and closing.** The computer is asked to stay awake while counting. The Windows window hides at once on close and a stuck engine is ended. Engine, worker and window failures are logged.
+- **Retry lost USB** is now on unless it was turned off.
+- 580 Python and 61 JavaScript tests passed before packaging, and `verify_booth.py`, `verify_worker_recovery.py`, `verify_viewcheck.py`, `verify_daily_feeds.py`, `verify_object_map.py` and `verify_quality.py` pass. The GameReady sender was run against the real receiving code and a disposable database. It has not been run from a packaged app against the live service. Phone alerts also need a GameReady Check-in version that is not released yet. Native Windows execution and Linux installation are untested, and none of this has been tried on real booth cameras by the developer. These builds lack production signing and notarization. Published as v0.9.17 on 2026-12-27. Packaged documents still describe it as a local preview.
 
 ## Public release 0.9.16: matching that accepts imprecise clicks
 

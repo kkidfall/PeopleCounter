@@ -38,7 +38,7 @@ class LocalOnly(unittest.TestCase):
         self.server.native=self.server.desktop=True
         f=self.server.booths=Fleet(':memory:',booth_profiles(),True)
         self.addCleanup(f.close)
-        for action in ('enroll','compare','automatic','gallery','show-enroll','show-automatic','show-compare','show-delete','daily-enable','storage-check'):
+        for action in ('enroll','compare','automatic','gallery','show-enroll','show-automatic','show-compare','show-delete','daily-enable','storage-check','backup-folder'):
             status,_=self.send('/venue',dict(action=action,event=1,revision=f.venue.revision),
                                {'X-Station-Mode':'booths'})
             self.assertEqual(status,400)

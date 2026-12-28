@@ -277,19 +277,58 @@ window.studio=(()=>{
   function showMetrics(){
     const today=v.today,inside=v.dots.filter(d=>d.inside&&!d.staff).length;
     const tiles=$('workStats');tiles.replaceChildren();
-    const metrics=[['Map entries today',today.entered],['Map exits today',today.departed],
-       ['Visible inside',v.active?inside:'—'],['Staff inside',v.active?v.dots.filter(d=>d.staff&&d.inside).length:'—'],
+    const metrics=[['Visible inside',v.active?inside:'—'],['Staff inside',v.active?v.dots.filter(d=>d.staff&&d.inside).length:'—'],
        ['Average stay',today.complete?Math.round(today.seconds/today.complete)+' s':'—']];
     for(const [title,value] of metrics){
       const tile=node(tiles,'div');node(tile,'small',title);node(tile,'strong',value);
     }
   }
+  // The engine chooses which total to show. See headline.py.
+  function showMain(h){
+    $('mainCount').hidden=!h;
+    if(!h)return;
+    $('mainIn').textContent=h.source?h.entered:'—';
+    $('mainOut').textContent=h.source?h.departed:'—';
+    $('mainNote').textContent=h.note;
+    $('mainCount').classList.toggle('paused',h.paused);
+    $('otherTotals').hidden=!h.others.length;
+    const key=JSON.stringify(h.others);
+    if($('otherRows').dataset.key===key)return;
+    $('otherRows').dataset.key=key;
+    $('otherRows').replaceChildren();
+    for(const o of h.others){
+      line($('otherRows'),o.label,o.entered+' in, '+o.departed+' out');
+      node($('otherRows'),'small',o.note);
+    }
+  }
+  const pageButtons={};
+  // Rebuild only on a change, so a refresh cannot swallow a click.
+  function actionButtons(id,items){
+    const key=JSON.stringify(items.map(([text])=>text));
+    if(pageButtons[id]===key)return;
+    pageButtons[id]=key;
+    $(id).replaceChildren();
+    for(const [text,click] of items)button($(id),text,click);
+  }
+  const movedText=names=>names.join(', ')+' moved since '+(names.length>1?'they were':'it was')+' set up. '+(names.length>1?'They are':'It is')+
+    ' left out of the map and booth total. Put the camera back and restart it, or match it again.';
+  const unsureText=names=>names.join(', ')+' look'+(names.length>1?'':'s')+' different from when '+(names.length>1?'they were':'it was')+
+    ' set up. Check that the camera points the right way. If it does, open Cameras and choose Use this view.';
   function update(d){
     data=d;
+    showMain(d.headline);
     $('workNav').hidden=!d.venue;
     const blocked=d.venue?profiles().filter(p=>p.health?.actual?.obstructed).map(p=>p.name):[];
-    $('viewAlert').hidden=!blocked.length;
-    $('viewAlert').textContent=blocked.length?'Check the view on '+blocked.join(', ')+'. The lens may be covered or the lighting too low. Counts may be incomplete.':'';
+    const shifted=d.venue?profiles().filter(p=>p.health?.actual?.moved).map(p=>p.name):[];
+    const alerts=[];
+    if(blocked.length)alerts.push('Check the view on '+blocked.join(', ')+'. The lens may be covered or the lighting too low. Counts may be incomplete.');
+    if(shifted.length)alerts.push(movedText(shifted));
+    const unsure=d.venue?profiles().filter(p=>p.health?.actual?.view==='unsure'&&!p.health.actual.moved).map(p=>p.name):[];
+    if(unsure.length)alerts.push(unsureText(unsure));
+    if(d.venue?.backup.error)alerts.push(d.venue.backup.error);
+    if(d.awake===false)alerts.push('This computer may go to sleep and stop counting. Turn off sleep in its power settings.');
+    $('viewAlert').hidden=!alerts.length;
+    $('viewAlert').textContent=alerts.join(' ');
     $('mapPausedAlert').hidden=true;
     if(!d.venue){if(guide.open)guide.close();return;}
     v=d.venue;
@@ -349,7 +388,8 @@ window.studio=(()=>{
       if(page==='insights'&&Date.now()-historyAt>15000)loadHistory().catch(e=>tell(e.message,true));
     }
     if(page==='checks')showHealth();
-    if(page==='prefs')showStations();
+    if(page==='prefs'){showStations();showAlerts(d.alerts);}
+    if(page==='events')showBackup();
     if(page==='stations'){
       renderStations();
       if(simulated.length&&Date.now()-stationPoll>=1500)stationDemo('read');
@@ -1270,12 +1310,15 @@ window.studio=(()=>{
     $('dailyBanner').hidden=!d?.armed&&!d?.alert;
     if(!d)return;
     const next=d.next?'Next opening '+d.next:'No further openings';
-    $('dailyState').textContent='Daily startup · '+d.phase;
+    const out=d.out||[],partial=d.phase==='Counting'&&d.cameras[0]<d.cameras[1];
+    $('dailyState').textContent='Daily startup · '+d.phase+(partial?' with '+d.cameras[0]+' of '+d.cameras[1]+' cameras':'');
     $('dailyOff').hidden=!d.armed;
-    $('dailyBanner').classList.toggle('dailyWarning',d.alert||d.phase==='Retrying');
+    $('dailyBanner').classList.toggle('dailyWarning',d.alert||d.phase==='Retrying'||out.length>0);
     $('dailyNote').hidden=d.alert&&!d.message;
-    $('dailyNote').textContent=[d.message,d.retry?'Retry in '+d.retry+'s':d.phase==='Counting'?'Staff exclusion on':next].filter(Boolean).join(' ');
+    $('dailyNote').textContent=[d.message,...out.map(c=>c.reason+(c.retry!=null?' Retry in '+c.retry+'s.':'')),d.retry?'Retry in '+d.retry+'s':d.phase==='Counting'?'Staff exclusion on':next].filter(Boolean).join(' ');
     $('dailyStop').hidden=!d.canStop;
+    actionButtons('dailyHeld',out.filter(c=>c.held).map(c=>['Check camera #'+c.camera+' again',
+      ()=>apply('daily-recheck',{camera:c.camera})]));
     $('dailyEnable').hidden=d.armed;
     const dirtyHours=$('timed').checked!==!!v.plan.hours||($('timed').checked&&
       ($('begins').value!==v.plan.hours?.first||$('ends').value!==v.plan.hours?.last||
@@ -1301,6 +1344,59 @@ window.studio=(()=>{
     const ok=await (typeof faceBridge==='function'?faceBridge(request):faceBridge.postMessage(request));
     tell(ok?'':'Daily startup cancelled.');
     await refresh();
+  });
+  function showBackup(){
+    const b=v.backup;
+    $('backupStatus').classList.toggle('warning',!!b.error);
+    $('backupStatus').textContent=b.error||(!b.folder?(faceBridge?'Off. Choose a folder or USB stick to turn it on.':'Available in the Windows and Mac apps.'):
+      (b.busy?'Saving to ':b.last?'Last saved '+new Date(b.last*1000).toLocaleString()+' in ':'On. Nothing to save yet. Folder: ')+b.folder);
+    $('backupFolder').hidden=!faceBridge;
+    $('backupFolder').textContent=b.folder?'Change folder':'Choose folder';
+    $('backupNow').hidden=$('backupOff').hidden=!b.folder;
+    $('backupNow').disabled=b.busy;
+  }
+  listen('backupFolder',async()=>{
+    const request={slot:0,run:v.event,action:'backup-folder'};
+    await (typeof faceBridge==='function'?faceBridge(request):faceBridge.postMessage(request));
+    await refresh();
+  });
+  listen('backupNow',()=>apply('backup-now'));
+  listen('backupOff',()=>apply('backup-off',{},'Automatic backup is off. Files already saved stay in the folder.'));
+  function showAlerts(a){
+    $('alertPair').hidden=!a||a.on&&!a.problem;
+    $('alertActions').hidden=!a?.on;
+    $('alertShare').hidden=!a?.on;
+    $('shareWatched').hidden=!a?.watched;
+    if(a?.on){$('shareCounts').checked=a.counts;$('sharePictures').checked=a.pictures;}
+    $('alertStatus').classList.toggle('warning',!!a?.problem);
+    $('alertStatus').textContent=!a?'Not available here.':!a.on?'Off.':
+      [a.message||(a.ok?'On'+(a.name?' as “'+a.name+'”.':'.'):'Connecting…'),
+       a.ok&&a.phones===0?'No phone gets alerts yet. Open GameReady Check-in on your phone and turn on alerts.':
+       a.ok&&a.phones?a.phones+(a.phones===1?' phone gets':' phones get')+' alerts.':''].filter(Boolean).join(' ');
+  }
+  async function alertCommand(action,fields={}){
+    await api('/alerts',{action,...fields});
+    await refresh();
+  }
+  listen('alertConnect',async()=>{
+    await alertCommand('pair',{code:$('alertCode').value});
+    $('alertCode').value='';tell('');
+  });
+  listen('alertTest',()=>alertCommand('test'));
+  const share=()=>alertCommand('share',{counts:$('shareCounts').checked,pictures:$('sharePictures').checked});
+  $('shareCounts').onchange=()=>share().catch(e=>tell(e.message,true));
+  $('sharePictures').onchange=()=>{
+    if($('sharePictures').checked&&!confirm('Let signed-in GameReady staff with People Counter access see these cameras? The pictures show your visitors.')){
+      $('sharePictures').checked=false;return;
+    }
+    share().catch(e=>tell(e.message,true));
+  };
+  listen('alertRemove',async()=>{
+    if(confirm('Disconnect GameReady? Counts, cameras and phone alerts from this computer stop. You need a new pairing code to connect again.'))await alertCommand('remove');
+  });
+  listen('problemReport',async()=>{
+    const {id}=await api('/problem-report',{});
+    await download(id.format,id.content);
   });
   listen('dailyStop',()=>apply('daily-stop'));
   listen('dailyOff',()=>apply('daily-disable'));
@@ -1556,7 +1652,8 @@ window.studio=(()=>{
       if(rate!=null)line(box,'#'+p.id+' · Used by map',rate+' updates/s'+(behind==null?'':' · '+behind+' ms behind newest sample (median)'));
       if(p.health.exhausted)warnings.push(p.name+' could not reconnect after five attempts. Check the USB connection and restart this camera in Live.');
       if(q?.obstructed)warnings.push(p.name+' has very little detail. Check for an obstruction or poor lighting.');
-      if(q?.moved)warnings.push(p.name+' may have moved. Map samples are paused for this camera. Verify placement and restart.');
+      if(q?.moved)warnings.push(movedText([p.name]));
+      else if(q?.view==='unsure')warnings.push(unsureText([p.name]));
       if(q&&q.fps!=null&&q.fps<7)warnings.push(p.name+' is below 7 processed fps. Try adaptive detail or lower resolution.');
       if(q&&!q.background)warnings.push(p.name+' needs more static detail to detect movement.');
       if(q&&q.processor==='CPU'&&p.health.options.processor==='GPU')warnings.push(p.name+' is using the CPU fallback.');
@@ -1573,6 +1670,12 @@ window.studio=(()=>{
         warnings.push('Repeat the staff check in both directions with auto-exclusion enabled.');
       if(v.check.classification?.staff_as_guest)warnings.push('The last check suggests a staff member was counted as a visitor.');
     }
+    actionButtons('viewTools',v.daily?.armed?[]:profiles().filter(p=>p.run&&(p.health.actual?.moved||p.health.actual?.view==='unsure')).map(p=>
+      ['Use this view for '+p.name,()=>{
+        if(confirm('Is '+p.name+' pointing exactly where it was when you matched it or drew its boundary? If not, cancel and match it again. Accepting a moved camera gives wrong counts.'))
+          return apply('accept-view',{camera:p.id},'View accepted.');
+      }]));
+    if(data.awake!=null)line(box,'Computer sleep',data.awake?'Held off while cameras or schedules are on':'Not controlled');
     if(v.space!=null)line(box,'Free history storage',v.space+' GB');
     if(v.space!=null&&v.space<1)warnings.push('Less than 1 GB left for local data.');
     for(const text of warnings)node(box,'p',text,'warning');
@@ -1614,7 +1717,7 @@ window.studio=(()=>{
         focus:crop.checked?coords.map(el=>el.valueAsNumber):null,tracker:tracker.value,adaptive:adaptive.checked,reconnect:retry.checked},'Processing saved.'),locked);
       if(p.health.retry)button(form,'Cancel retry',()=>apply('cancel-retry',{camera:p.id}));
     }
-    node(parent,'p','Change settings while stopped. Camera tracker affects individual counts. Map counting uses its own tracker. Auto tries an OpenVINO GPU with CPU fallback. Adaptive detail reduces work at low frame rates. Set lens correction before calibration. USB recovery retries the same device up to five times this session.');
+    node(parent,'p','Change settings while stopped. Camera tracker affects individual counts. Map counting uses its own tracker. Auto tries an OpenVINO GPU with CPU fallback. Adaptive detail reduces work at low frame rates. Set lens correction before calibration. USB recovery is on unless you turn it off. It tries the same device up to five times over about 75 seconds.');
   }
   listen('recheck',async()=>{if(data.devicePicker)await scanDevices();await refresh();tell('Camera status refreshed.');});
   // Snapshots carry aggregate data only. No station address or remote commands.
